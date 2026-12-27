@@ -43,6 +43,7 @@ local function onClaimTouched(ranch: { [string]: any }, hit: BasePart)
 	ranch.SignLabel.Text = player.Name
 	ranch.SignLabel.TextColor3 = Config.Theme.Primary
 	Services.RemoteService.Notify(player, "Ranch revendique ! Tire sur les animaux de la Prairie", "success")
+	RanchService.RebuildFence(player)
 	Services.RemoteService.Event(Config.Remotes.RE_RanchUpdated):FireClient(player, { Event = "Claimed" })
 end
 

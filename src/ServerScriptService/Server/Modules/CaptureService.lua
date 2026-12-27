@@ -205,7 +205,6 @@ function CaptureService.TryDeliver(player: Player): boolean
 	carriers[player] = nil
 	CaptureService.ApplyCarrySpeed(player)
 	local species = speciesById(data.SpeciesId)
-        Services.DataManager.AddCash(player, 0)
         Services.RemoteService.Notify(player, species.Name .. " entre dans l'enclos !", "success")
         Services.RanchService.OnAnimalChanged(player)
 	return true
