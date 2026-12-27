@@ -27,13 +27,29 @@ aucun mesh importé), versionné avec Rojo et encadré par un contrat d'interfac
 - **Tapis roulant à 10 niveaux** (+1,5 vitesse par niveau, 1 000 $ → 1 600 000 000 $) avec **tributs
   d'animaux vivants** aux niveaux 4, 7 et 10.
 - **5 niveaux de base** : +6 % de revenu de ranch par niveau, multiplicatif (5 000 $ → 50 000 000 $).
-- **Renaissance** : seuil 500 000 $ puis ×1,9 par palier ; **×2 revenu** et **×1,25 gain de portée** permanents
+- **Renaissance** : seuil 1 500 000 $ puis ×2,4 par palier ; **×2 revenu** et **×1,25 gain de portée** permanents
   et cumulés ; garde armes, tapis et mannequin ; réinitialise cash, animaux, clôture et base.
 - **3 types de vagues** : Prime (55 %, 55 studs/s, zones 1 à 3), Rapide (30 %, 95 studs/s, zones 1 à 4,
   récompense 250 $), Mega (15 %, 75 studs/s, tout le couloir, récompense 1 000 $). Klaxon et bandeau 10 s
   avant l'impact ; un porteur touché laisse tomber sa prise.
 - **Caisses mystère** : 5 % des apparitions deviennent une caisse dont la capture tire une espèce d'une
   zone supérieure à la vôtre.
+- **24 recettes de créatures signatures** : silhouette par archétype (Quad/Bird/Biped/Serpent/Blob) + une
+  signature par espèce (cornes du Taureau, rayures du Zèbre, crinière du Lion, capuchon du Cobra, défenses
+  du Mammouth, tentacules du Kraken...), animations membres à 8 Hz (pattes, ailes, ondulation, pulsation),
+  aura dorée sur les espèces à bonus.
+- **Vagues spectaculaires** : mur d'eau en 4 couches + embruns + débris qui défilent + nappes de mousse,
+  klaxon 3 coups à l'alerte, roar spatial pendant le sweep (pitch par type de vague).
+- **Feel de tir complet** : raycast au centre écran, visée (RMB / bouton mobile) avec zoom 70→40,
+  crosshair dynamique avec scan de cible, hitmarkers, tracers, puffs d'impact, tags TROP LOIN / ZONE.
+- **Dés de chance en 3D** : 1 à 4 dés qui tombent au-dessus de la prise, faces révélées une à une,
+  panneau LUCK ×N coloré par palier, confettis ≥ 25, flash écran + secousse caméra ≥ 100.
+- **Rétention complète** : 3 quêtes quotidiennes déterministes (mêmes pour tous le jour donné), 12 succès
+  progressifs, série quotidienne (streak ×2 par jour jusqu'au jour 7), tutoriel serveur en 6 étapes avec
+  récompense finale, codes hebdo, coffre gratuit.
+- **Sécurité serveur** : token-bucket par remote, garde walkspeed + rollback téléport, validation tir
+  (distance + zone + ligne de vue) 100 % serveur, auto-corrections sans kick.
+- **Mobile natif** : bouton TIR et VISEE (ContextActionService), UIScale adaptatif des panneaux.
 - **Refuges** creusés tous les 100 studs (largeur 26, profondeur 18) : sûrs quand le front passe, avec
   récompense pour le porteur réfugié.
 - **Classements TOP CASH + TOP RANGE** sur monolithes de pierre à trame dorée : OrderedDataStores
@@ -54,7 +70,7 @@ aucun mesh importé), versionné avec Rojo et encadré par un contrat d'interfac
 | Clôture — total des 3 achats | 222 000 $ (5 → 12 emplacements, tributs aux 2 derniers) |
 | Tapis roulant — total des 10 niveaux | 2 043 751 000 $ (+1,5 vitesse par niveau) |
 | Niveaux de base — total des 5 niveaux | 55 555 000 $ (+6 % de revenu par niveau) |
-| Première renaissance | 500 000 $, puis ×1,9 par palier (950 000 $, 1 805 000 $, ...) |
+| Première renaissance | 1 500 000 $, puis ×2,4 par palier (3 600 000 $, 8 640 000 $, ...) |
 | Effets de renaissance | ×2 revenu et ×1,25 gain de portée, permanents et cumulés |
 | Revenu d'un animal parqué | `Valeur / 60` par seconde (Coq Eclair 60 $ → 1 $/s ; Kraken Emeraude 50 000 000 000 $ → 833 333 333 $/s) |
 | Vente d'un animal | 60 % de sa valeur (`SellRatio`) |
@@ -74,19 +90,25 @@ wave-hunt/
 │   ├── DA.md                          # direction artistique et moodboard
 │   ├── GDD.md                         # document de game design
 │   ├── SETUP.md                       # guide d'installation et de test
-│   └── MONETIZATION.md                # guide de monétisation
+│   ├── MONETIZATION.md                # guide de monétisation
+│   ├── PLAYTEST.md                    # plan de test manuel Studio (15 min)
+│   ├── PROGRESS.md                    # tracker de session (reprise < 2 min)
+│   └── BALANCE.md                     # audit d'équilibrage généré
 └── src/
     ├── ReplicatedStorage/Shared/
     │   ├── Config.lua                 # source unique de vérité
     │   └── Util.lua                   # aides (Make, WeightedPick, LuckChance...)
     ├── ServerScriptService/Server/
     │   ├── Main.server.lua            # amorçage et ordre des services
-    │   └── Modules/                   # 13 modules serveur (Capture, Data, Leaderboard, Map,
-    │                                  #   Monetization, Rebirth, Remote, Ranch, Species,
-    │                                  #   Training, Upgrade, Wave, Weapon)
+    │   └── Modules/                   # 19 modules serveur (SelfTest, EventHub, Security,
+    │                                  #   Quest, CreatureRecipes, Species, Weapon, Capture,
+    │                                  #   Ranch, Wave, Map, Training, Upgrade, Rebirth,
+    │                                  #   Monetization, Leaderboard, DataManager, Remote)
     └── StarterPlayer/StarterPlayerScripts/Client/
-        ├── Main.client.lua            # amorçage client
-        └── Modules/                   # UIController, Notifications, SoundController
+        ├── Main.client.lua            # amorçage client (10 contrôleurs)
+        └── Modules/                   # UIController, QuestUI, InputController, CameraController,
+                                       #   CrosshairFX, DiceFXController, TutorialController,
+                                       #   Notifications, SoundController
 ```
 
 ## Démarrage rapide
@@ -126,7 +148,7 @@ fichier, jamais dans les modules — les modules ne font que lire la configurati
 | `Config.RarityWeights`, `Config.Sizes`, `Config.Materials` | probabilités et multiplicateurs des facteurs de capture |
 | `Config.Species` | 24 espèces : valeur, rareté, zone, silhouette, échelle, aura |
 | `Config.Enclosure`, `Config.Treadmill`, `Config.BaseLevels` | coûts, emplacements, tributs, bonus |
-| `Config.Rebirth` | seuil, croissance ×1,9, multiplicateurs, ce qui est gardé / réinitialisé |
+| `Config.Rebirth` | seuil, croissance ×2,4, multiplicateurs, ce qui est gardé / réinitialisé |
 | `Config.Gamepasses`, `Config.DevProducts` | identifiants à coller (0 = désactivé) |
 | `Config.Theme`, `Config.UI`, `Config.Sounds` | palette, polices, sons (rbxasset uniquement) |
 | `Config.Remotes` | noms des remotes, fixés par le contrat d'interfaces |
@@ -144,10 +166,14 @@ Noms fixés par `Config.Remotes`, créés par le serveur sous `ReplicatedStorage
 | `RF_RanchAction` | RemoteFunction | client → serveur | vendre, tout vendre, équiper le meilleur |
 | `RF_Rebirth` | RemoteFunction | client → serveur | renaissance (throttle 1 s) |
 | `RF_ClaimCode` | RemoteFunction | client → serveur | code hebdo (une fois par joueur, persisté) |
-| `RE_Fire` | RemoteEvent | client → serveur | intention de tir `{TargetKind, TargetId, Distance}`, validée par le serveur (throttle 0,30 s) |
-| `RE_StatsUpdated` | RemoteEvent | serveur → client | push de stats (throttle 0,25 s) |
+| `RF_ClaimReward` | RemoteFunction | client → serveur | réclamation quête / succès / bonus quotidien (streak) |
+| `RE_Fire` | RemoteEvent | client → serveur | intention de tir `{TargetKind, TargetId, Distance}`, validée par le serveur (distance + zone + LOS re-calculées) |
+| `RE_ShotResult` | RemoteEvent | serveur → client | résultat de tir : hitmarker, tags TROP LOIN / ZONE / BLOQUÉ |
+| `RE_StatsUpdated` | RemoteEvent | serveur → client | push de stats (throttle 0,25 s), inclut `CurrentWeapon` |
 | `RE_WaveUpdate` | RemoteEvent | serveur → client | phase, type, compte à rebours et position du front de vague |
-| `RE_CaptureResult` | RemoteEvent | serveur → client | dés, LUCK, taille, matériau, valeur, « 1 chance sur X » |
+| `RE_CaptureResult` | RemoteEvent | serveur → client | dés, LUCK, taille, matériau, valeur, « 1 chance sur X », position 3D pour les dés |
+| `RE_QuestUpdated` | RemoteEvent | serveur → client | quêtes du jour, succès, série, badges de réclamation |
+| `RE_TutorialStep` | RemoteEvent | serveur → client | étape de tutoriel courante (titre, description, progression) |
 | `RE_RanchUpdated` | RemoteEvent | serveur → client | événements de ranch (claim, achat, entrée/sortie d'animal, renaissance) |
 | `RE_Notify` | RemoteEvent | serveur → client | toasts info / succès / erreur |
 
@@ -161,12 +187,14 @@ Noms fixés par `Config.Remotes`, créés par le serveur sous `ReplicatedStorage
 | `docs/MONETIZATION.md` | création des gamepasses et produits, ProcessReceipt, coffre gratuit, prix |
 | `docs/DA.md` | direction artistique, palette et moodboard |
 | `docs/BALANCE.md` | audit d'équilibrage chiffré, généré par `scripts/balance_sim.py` (dés, luck, revenus par zone, jalons 60 min, constats et recommandations) |
+| `docs/PLAYTEST.md` | plan de test manuel Studio : 8 sections, 15 minutes, boucles cœur à cœur |
+| `docs/PROGRESS.md` | tracker de session : état du repo, signature des commits, reste à faire |
 
-## Site vitrine (Vercel)
+## Site vitrine (Vercel) — GELÉ
 
-`site/` contient une landing page statique (HTML/CSS/JS pur, zéro dépendance) : héros, boucle de jeu,
-6 zones, dés, vague, 24 espèces, roadmap. Déploiement Vercel : importer le dépôt, **Root Directory = `site`**,
-aucune commande de build, sortie = `.` (détails dans `site/README-DEPLOY.md`).
+`site/` contient une landing page statique déjà prête (HTML/CSS/JS pur, zéro dépendance). **GELÉE par
+décision produit** : la priorité est 100 % le jeu Roblox. Déploiement possible plus tard via Vercel,
+**Root Directory = `site`**, aucune commande de build, sortie = `.` (détails dans `site/README-DEPLOY.md`).
 
 ```bash
 python3 scripts/balance_sim.py   # régénère docs/BALANCE.md après tout réglage de Config

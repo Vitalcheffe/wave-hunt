@@ -16,3 +16,27 @@ jobs:
           python-version: "3.12"
       - name: Static Luau / contract / JSON checks
         run: python tools/check_project.py
+      - name: Download official Luau binaries
+        run: |
+          curl -sL -o luau.zip https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip
+          unzip -o -q luau.zip -d luau-bin
+      - name: Compile every Luau file (real syntax gate)
+        run: |
+          fails=0
+          total=0
+          for f in $(git ls-files '*.lua'); do
+            total=$((total+1))
+            out=$(./luau-bin/luau-compile --binary "$f" 2>&1 >/dev/null)
+            if [ -n "$out" ]; then
+              echo "SYNTAX FAIL: $f"
+              echo "$out"
+              fails=$((fails+1))
+            fi
+          done
+          echo "checked=$total syntax_failures=$fails"
+          test "$fails" -eq 0
+      - uses: Roblox/setup-rojo@v2
+        with:
+          rojo-version: 7.4.4
+      - name: Rojo build (place file compiles)
+        run: rojo build -o dist/wave-hunt.rbxlx
