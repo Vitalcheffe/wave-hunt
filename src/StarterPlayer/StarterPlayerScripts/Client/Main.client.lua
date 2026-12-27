@@ -29,6 +29,12 @@ end
 local UIController = require(Modules:WaitForChild("UIController"))
 local Notifications = require(Modules:WaitForChild("Notifications"))
 local SoundController = require(Modules:WaitForChild("SoundController"))
+local CameraController = require(Modules:WaitForChild("CameraController"))
+local InputController = require(Modules:WaitForChild("InputController"))
+local CrosshairFX = require(Modules:WaitForChild("CrosshairFX"))
+local DiceFXController = require(Modules:WaitForChild("DiceFXController"))
+local QuestUI = require(Modules:WaitForChild("QuestUI"))
+local TutorialController = require(Modules:WaitForChild("TutorialController"))
 
 local Services: { [string]: any } = {}
 Services.RemoteService = RemoteProxy
@@ -38,5 +44,25 @@ Services.Notifications = Notifications
 Notifications.Init(Services)
 SoundController.Init(Services)
 UIController.Init(Services)
+
+-- shooting feel: camera aim -> input pipeline -> crosshair/tracers
+Services.CameraController = CameraController
+Services.InputController = InputController
+Services.CrosshairFX = CrosshairFX
+Services.DiceFX = DiceFXController
+Services.QuestUI = QuestUI
+
+CameraController.Init(Services)
+InputController.Init(Services)
+CrosshairFX.Init(Services)
+CameraController.Start()
+InputController.Start()
+CrosshairFX.Start()
+
+-- dopamine + retention layers
+DiceFXController.Init(Services)
+QuestUI.Init(Services)
+QuestUI.Start()
+TutorialController.Init(Services)
 
 print("[WaveHunt] client bootstrap complete")

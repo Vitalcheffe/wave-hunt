@@ -347,6 +347,7 @@ function RanchService.BuildStats(player: Player): { [string]: any }
                 Slots = RanchService.GetSlots(profile),
                 Carried = carried ~= nil,
                 CarriedName = carriedName,
+                CurrentWeapon = profile.CurrentWeapon,
                 Wave = {
                         Phase = wave.Phase,
                         Type = wave.Type,

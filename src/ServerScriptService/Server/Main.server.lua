@@ -26,6 +26,9 @@ local RebirthService = require(Modules:WaitForChild("RebirthService"))
 local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
 local SecurityService = require(Modules:WaitForChild("SecurityService"))
 local QuestService = require(Modules:WaitForChild("QuestService"))
+local SelfTest = require(Modules:WaitForChild("SelfTest"))
+
+SelfTest.Run()
 
 local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
 

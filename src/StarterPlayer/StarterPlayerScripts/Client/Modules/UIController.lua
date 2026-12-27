@@ -2,6 +2,8 @@
 -- WAVE HUNT — UIController: HUD, weapon bar, wave banner, dice overlay,
 -- capture banner, shop panel (F), ranch panel (R), zone fog lerp.
 -- Style: charcoal panels, warm brass accents, bright natural world. No neon slop.
+-- Vague UI quetes: QuestUI.lua owns the Q key and its own ScreenGui. Only two
+-- contained retouches here: HUD "Zone suivante" hint + viewport-driven UIScale.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -20,6 +22,7 @@ local Services: { [string]: any } = {}
 local player = Players.LocalPlayer
 
 local gui: ScreenGui
+local mobileScale: UIScale
 
 local mk = Util.Make
 
@@ -48,13 +51,14 @@ local rangeBar: Frame
 local rangeFill: Frame
 local carriedBanner: Frame
 local carriedLabel: TextLabel
+local nextZoneLabel: TextLabel
 
 local function buildHUD()
         local panel = frame({
                 Name = "HUD",
                 AnchorPoint = Vector2.new(1, 0),
                 Position = UDim2.new(1, -12, 0, 12),
-                Size = UDim2.new(0, 260, 0, 120),
+                Size = UDim2.new(0, 260, 0, 140),
                 BackgroundColor3 = THEME.Background,
                 BackgroundTransparency = 0.12,
                 Parent = gui,
@@ -109,6 +113,20 @@ local function buildHUD()
                 BackgroundTransparency = 1,
                 Text = "Portee 80",
                 TextColor3 = THEME.PanelText,
+                TextScaled = true,
+                Font = Enum.Font.GothamBold,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = panel,
+        })
+
+        -- "Zone suivante" hint (retouche minimale, vague UI quetes): filled by applyStats
+        nextZoneLabel = label({
+                Name = "NextZone",
+                Size = UDim2.new(1, -20, 0, 16),
+                Position = UDim2.new(0, 10, 0, 118),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = THEME.MutedText,
                 TextScaled = true,
                 Font = Enum.Font.GothamBold,
                 TextXAlignment = Enum.TextXAlignment.Left,
@@ -961,8 +979,16 @@ local function renderRanchPanel(stats: { [string]: any }, ranchState: { [string]
 end
 
 --------------------------------------------------------------------
--- Shooting: raycast on click
+-- Shooting: raycast on click (handler overridable by InputController)
 --------------------------------------------------------------------
+
+local shootHandler: (() -> ())? = nil
+
+-- InputController replaces the default mouse-aim shoot with the full
+-- pipeline (center-screen ray, cooldown gate, mobile button, tracers).
+function UIController.SetShootHandler(fn: (() -> ())?)
+        shootHandler = fn
+end
 
 local function onShoot()
         local camera = workspace.CurrentCamera
@@ -1037,6 +1063,24 @@ local function applyStats(stats: { [string]: any })
         cashLabel.Text = Util.Short(stats.Cash) .. " $"
         incomeLabel.Text = "+" .. Util.Short(stats.Income or 0) .. " $/s"
         rangeLabel.Text = "Portee " .. Util.Short(stats.Range or 0) .. "   |   Rebirths " .. tostring(stats.Rebirths or 0)
+        -- next locked zone: first Config.Zones entry with RangeRequired above current range
+        local playerRange = stats.Range or 0
+        if type(playerRange) ~= "number" then
+                playerRange = 0
+        end
+        local nextZone: { [string]: any }? = nil
+        for _, zone in ipairs(Config.Zones) do
+                local required = zone.RangeRequired
+                if type(required) == "number" and playerRange < required then
+                        nextZone = zone
+                        break
+                end
+        end
+        if nextZone then
+                nextZoneLabel.Text = "Zone suivante : " .. tostring(nextZone.Name) .. " (" .. Util.Short(nextZone.RangeRequired) .. ")"
+        else
+                nextZoneLabel.Text = "Toutes les zones debloquees"
+        end
         local maxRange = Config.Zones[Config.Game.ZoneCount].RangeRequired
         rangeFill.Size = UDim2.new(math.clamp((stats.Range or 0) / maxRange, 0.02, 1), 0, 1, 0)
         carriedBanner.Visible = stats.Carried == true
@@ -1104,6 +1148,31 @@ function UIController.Init(services: { [string]: any })
                 IgnoreGuiInset = true,
                 Parent = player:WaitForChild("PlayerGui"),
         })
+
+        -- MOBILE-SCALING (vague UI quetes, contained change): one global UIScale on
+        -- this ScreenGui driven by viewport width, scale = clamp(viewportX / 1280, 0.72, 1).
+        -- Fixed-offset panels (shop 560x480, ranch 360x420, HUD 260x140) stay readable
+        -- on small screens. QuestUI.lua applies the same rule to its own ScreenGui so
+        -- both stay aligned.
+        mobileScale = mk("UIScale", { Scale = 1, Parent = gui }) :: UIScale
+        local function applyMobileScale()
+                local camera = workspace.CurrentCamera
+                if not camera then
+                        return
+                end
+                mobileScale.Scale = math.clamp(camera.ViewportSize.X / 1280, 0.72, 1)
+        end
+        local function bindCameraSignals(camera: Camera?)
+                if camera then
+                        camera:GetPropertyChangedSignal("ViewportSize"):Connect(applyMobileScale)
+                end
+        end
+        applyMobileScale()
+        bindCameraSignals(workspace.CurrentCamera)
+        workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
+                applyMobileScale()
+                bindCameraSignals(workspace.CurrentCamera)
+        end)
 
         buildHUD()
         buildWaveBanner()
@@ -1267,7 +1336,12 @@ function UIController.Init(services: { [string]: any })
                         ranchPanel.Visible = not ranchPanel.Visible
                         refreshAll()
                 elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-                        onShoot()
+                        local handler = shootHandler
+                        if handler then
+                                handler()
+                        else
+                                onShoot()
+                        end
                 end
         end)
 

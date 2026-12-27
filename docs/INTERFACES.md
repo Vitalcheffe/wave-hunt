@@ -18,23 +18,34 @@ This document is the binding contract between server and client modules. Any dev
 
 ```text
 ServerScriptService/Server/Main.server.lua        bootstrap, ordering
-  Modules/RemoteService.lua    remote creation, throttling, handler registry
-  Modules/DataManager.lua      leaderstats, DataStore, autosave, BindToClose
-  Modules/MapService.lua       plaza, 8 ranches, corridor, zones, gates, refuges, lighting
-  Modules/WaveService.lua      wave scheduler, sweep, touch effects, safe checks
-  Modules/SpeciesService.lua   wild spawning, wandering, models, billboards, mystery crates
-  Modules/WeaponService.lua    fire validation, dice rolls, luck math, factors
+  Modules/SelfTest.lua         boot-time Config invariants (prints, never fatal)
+  Modules/RemoteService.lua    remote creation, throttling, handler registry + guard proxy
+  Modules/EventHub.lua         stat pub/sub bus ("stat", "ranch")
+  Modules/SecurityService.lua  token-bucket per remote, walkspeed + teleport sanity
+  Modules/DataManager.lua      leaderstats, DataStore, autosave, BindToClose, AddStat
+  Modules/MapService.lua       plaza, 8 ranches, corridor, zones, gates, refuges, props, ambience
+  Modules/WaveService.lua      wave scheduler, 4-layer wall, sweep, sounds, foam trail
+  Modules/SpeciesService.lua   wild spawning, wandering, CreatureRecipes delegate, ApplyMaterial
+  Modules/CreatureRecipes.lua  24 signature creature recipes + archetype builders
+  Modules/WeaponService.lua    fire validation (distance/zone/LOS), dice rolls, luck math
   Modules/CaptureService.lua   hit -> catch -> carry -> deliver / drop / grab
   Modules/RanchService.lua     slots, income loop, auras, sell, equip best
   Modules/TrainingService.lua  training dummy, range gain, zone gates
   Modules/UpgradeService.lua   weapons/treadmill/fence/base/dummy purchases + tributes
   Modules/RebirthService.lua   rebirth validation, wipes, permanent mults
-  Modules/MonetizationService.lua gamepasses + ProcessReceipt + free chest
+  Modules/QuestService.lua     daily quests, achievements, streak, tutorial (EventHub consumer)
+  Modules/MonetizationService.lua gamepasses + ProcessReceipt + potions + free chest
   Modules/LeaderboardService.lua OrderedDataStore boards
 StarterPlayerScripts/Client/Main.client.lua       bootstrap
-  Modules/UIController.lua    HUD, weapon bar, dice overlay, capture banner, panels
-  Modules/Notifications.lua   stacked toasts
-  Modules/SoundController.lua rbxasset cues
+  Modules/UIController.lua       HUD, weapon bar, wave pill, dice overlay, capture banner, shop/ranch panels
+  Modules/QuestUI.lua            quests/achievements/streak/codes hub + badge
+  Modules/InputController.lua    center-screen fire pipeline, mobile TIR button, cooldown gate
+  Modules/CameraController.lua   ADS zoom (RMB + mobile), sensitivity, recoil kick
+  Modules/CrosshairFX.lua        crosshair, target scan, hitmarkers, tracers, impact puffs
+  Modules/DiceFXController.lua   3D world dice + LUCK billboard + confetti + screen flash
+  Modules/TutorialController.lua tutorial step card + dots + chevron
+  Modules/Notifications.lua      stacked toasts
+  Modules/SoundController.lua    pooled cues, wave layers, zone ambience, master volume
 ```
 
 ## Player data schema (DataManager)
@@ -74,7 +85,7 @@ DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose 
 | RF_ClaimReward | RF | client | `kind: "Quest" \| "Achievement" \| "Daily"`, `id: string?` -> `{Ok, Err?, Reward?}`. Quest/Achievement ids must be complete && unclaimed. "Daily" = streak claim, once per UTC day |
 | RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` (Distance is advisory only — server recomputes) |
 | RE_ShotResult | RE | server -> client | `{Ok = boolean, Reason? = "RANGE"\|"ZONE"\|"BEHIND"\|"BLOCKED"\|"GONE", TargetId?}` — hitmarkers + deny cues |
-| RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) |
+| RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) — includes `CurrentWeapon` (client cooldown gate) |
 | RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone, Front, Speed}` — numbers/strings only; NO Color (client derives it from `Config.Wave.Types[Type].Color`) |
 | RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Pos = Vector3, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner + 3D dice at Pos) |
 | RE_RanchUpdated | RE | server -> client | `{Event = "Claimed" \| "Purchased" \| "AnimalIn" \| "AnimalOut" \| "Rebirth"}` |

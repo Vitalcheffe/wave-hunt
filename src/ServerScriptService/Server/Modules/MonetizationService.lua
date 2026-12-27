@@ -61,9 +61,15 @@ end
 function MonetizationService.IsPotionActive(player: Player): boolean
         -- single source of truth: profile.LuckPotionUntil (session-scoped);
         -- legacy internal table kept for receipts processed before profile load
+        local profileUntil = 0
         local profile = Services.DataManager.GetProfile(player)
-        local profileUntil = profile and profile.LuckPotionUntil or 0
-        local until_ = math.max(profileUntil, potionUntil[player.UserId] or 0)
+        if profile then
+                profileUntil = profile.LuckPotionUntil
+        end
+        local until_ = profileUntil
+        if (potionUntil[player.UserId] or 0) > until_ then
+                until_ = potionUntil[player.UserId]
+        end
         return until_ > os.clock()
 end
 
