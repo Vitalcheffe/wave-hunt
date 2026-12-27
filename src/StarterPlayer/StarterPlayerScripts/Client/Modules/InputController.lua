@@ -121,7 +121,9 @@ local function centerRayParams(): RaycastParams
         if camera then
                 table.insert(exclude, camera)
         end
-        params.Exclude = exclude
+        -- FilterDescendantsInstances (classic, writable): the newer Exclude
+        -- property is READ-ONLY and errors when assigned
+        params.FilterDescendantsInstances = exclude
         return params
 end
 
@@ -230,11 +232,17 @@ function InputController.Start()
         -- mobile trigger button: conservative spot above the jump button
         if UserInputService.TouchEnabled then
                 local wantsButton = not UserInputService.MouseEnabled
-                ContextActionService:BindAction("WH_Shoot", onShootAction, wantsButton)
+                -- BindActionAtPriority: ContextActionService has NO SetPriority
+                -- (found via luau-lsp analyze with Roblox global types)
+                ContextActionService:BindActionAtPriority(
+                        "WH_Shoot",
+                        onShootAction,
+                        wantsButton,
+                        Enum.ContextActionPriority.High.Value
+                )
                 if wantsButton then
                         ContextActionService:SetTitle("WH_Shoot", "TIR")
                         ContextActionService:SetPosition("WH_Shoot", UDim2.new(1, -90, 1, -240))
-                        ContextActionService:SetPriority("WH_Shoot", Enum.ContextActionPriority.High)
                 end
         end
 end

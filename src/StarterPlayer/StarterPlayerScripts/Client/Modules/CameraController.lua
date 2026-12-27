@@ -195,11 +195,17 @@ function CameraController.Start()
         -- Mobile: optional hold button (same pipeline as RMB)
         if UserInputService.TouchEnabled then
                 local wantsButton = not UserInputService.MouseEnabled
-                ContextActionService:BindAction("WH_Aim", onAimAction, wantsButton)
+                -- BindActionAtPriority: ContextActionService has NO SetPriority
+                -- (found via luau-lsp analyze with Roblox global types)
+                ContextActionService:BindActionAtPriority(
+                        "WH_Aim",
+                        onAimAction,
+                        wantsButton,
+                        Enum.ContextActionPriority.High.Value
+                )
                 if wantsButton then
                         ContextActionService:SetTitle("WH_Aim", "VISEE")
                         ContextActionService:SetPosition("WH_Aim", UDim2.new(1, -180, 1, -240))
-                        ContextActionService:SetPriority("WH_Aim", Enum.ContextActionPriority.High)
                 end
         end
 end

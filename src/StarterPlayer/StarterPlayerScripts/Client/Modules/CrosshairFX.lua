@@ -156,7 +156,7 @@ local function spawnPuff(position: Vector3, small: boolean)
                 Drag = 4,
                 Acceleration = Vector3.new(0, -20, 0),
                 Parent = part,
-        })
+        }) :: ParticleEmitter
         if small then
                 emitter:Emit(5)
         else
@@ -319,7 +319,8 @@ local function scanOnce(): (boolean, number)
         if character then
                 table.insert(exclude, character)
         end
-        params.Exclude = exclude
+        -- FilterDescendantsInstances (classic, writable): Exclude is READ-ONLY
+        params.FilterDescendantsInstances = exclude
         local scanLength = math.max(rangeValue, MIN_SCAN_LENGTH)
         local result = workspace:Raycast(ray.Origin, ray.Direction * scanLength, params)
         if not result then

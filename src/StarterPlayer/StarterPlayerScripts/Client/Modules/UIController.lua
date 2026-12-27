@@ -998,7 +998,8 @@ local function onShoot()
         params.FilterType = Enum.RaycastFilterType.Exclude
         local character = player.Character
         local exclude: { Instance } = { character or camera }
-        params.Exclude = exclude
+        -- FilterDescendantsInstances (classic, writable): Exclude is READ-ONLY
+        params.FilterDescendantsInstances = exclude
         local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
         if not result then
                 return
@@ -1275,7 +1276,7 @@ function UIController.Init(services: { [string]: any })
                 Font = Enum.Font.GothamBold,
                 ClearTextOnFocus = false,
                 Parent = codeBar,
-        })
+        }) :: TextBox
         mk("UICorner", { CornerRadius = UDim.new(0, 6), Parent = codeInput })
         local codeButton = button({
                 Name = "CodeApply",
