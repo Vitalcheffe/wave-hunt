@@ -23,35 +23,35 @@ local potionUntil: { [number]: number } = {}
 --------------------------------------------------------------------
 
 local function checkPass(player: Player, passKey: string): boolean
-	local id = Config.Gamepasses[passKey]
-	if id == 0 then
-		return false
-	end
-	local ok, owns = pcall(function()
-		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
-	end)
-	return ok and owns == true
+        local id = Config.Gamepasses[passKey]
+        if id == 0 then
+                return false
+        end
+        local ok, owns = pcall(function()
+                return MarketplaceService:UserOwnsGamePassAsync(player.UserId, id)
+        end)
+        return ok and owns == true
 end
 
 function MonetizationService.GetPasses(player: Player): { [string]: boolean }
-	local cached = passCache[player.UserId]
-	if cached then
-		return cached
-	end
-	local result = {
-		DoubleCash = false,
-		LuckyCharm = false,
-		VIP = false,
-		SpeedBoost = false,
-	}
-	pcall(function()
-		result.DoubleCash = checkPass(player, "DoubleCash")
-		result.LuckyCharm = checkPass(player, "LuckyCharm")
-		result.VIP = checkPass(player, "VIP")
-		result.SpeedBoost = checkPass(player, "SpeedBoost")
-	end)
-	passCache[player.UserId] = result
-	return result
+        local cached = passCache[player.UserId]
+        if cached then
+                return cached
+        end
+        local result = {
+                DoubleCash = false,
+                LuckyCharm = false,
+                VIP = false,
+                SpeedBoost = false,
+        }
+        pcall(function()
+                result.DoubleCash = checkPass(player, "DoubleCash")
+                result.LuckyCharm = checkPass(player, "LuckyCharm")
+                result.VIP = checkPass(player, "VIP")
+                result.SpeedBoost = checkPass(player, "SpeedBoost")
+        end)
+        passCache[player.UserId] = result
+        return result
 end
 
 --------------------------------------------------------------------
@@ -59,19 +59,19 @@ end
 --------------------------------------------------------------------
 
 function MonetizationService.IsPotionActive(player: Player): boolean
-	return (potionUntil[player.UserId] or 0) > os.clock()
+        return (potionUntil[player.UserId] or 0) > os.clock()
 end
 
 function MonetizationService.GetLuckMult(player: Player): number
-	local mult = 1
-	local passes = MonetizationService.GetPasses(player)
-	if passes.LuckyCharm then
-		mult *= Config.GamepassEffects.LuckyCharm
-	end
-	if MonetizationService.IsPotionActive(player) then
-		mult *= Config.DevProductRewards.LuckyPotion.Mult
-	end
-	return mult
+        local mult = 1
+        local passes = MonetizationService.GetPasses(player)
+        if passes.LuckyCharm then
+                mult *= Config.GamepassEffects.LuckyCharm
+        end
+        if MonetizationService.IsPotionActive(player) then
+                mult *= Config.DevProductRewards.LuckyPotion.Mult
+        end
+        return mult
 end
 
 --------------------------------------------------------------------
@@ -79,32 +79,32 @@ end
 --------------------------------------------------------------------
 
 function MonetizationService.IsChestActive(player: Player): boolean
-	return (chestUntil[player.UserId] or 0) > os.clock()
+        return (chestUntil[player.UserId] or 0) > os.clock()
 end
 
 local function onChestTouched(hit: BasePart)
-	local character = hit.Parent
-	if not character or not character:IsA("Model") then
-		return
-	end
-	local player = Players:GetPlayerFromCharacter(character)
-	if not player then
-		return
-	end
-	local profile = Services.DataManager.GetProfile(player)
-	if not profile then
-		return
-	end
-	local now = os.clock()
-	local last = profile.FreeChestAt or 0
-	if now < last then
-		local remaining = math.ceil(last - now)
-		Services.RemoteService.Notify(player, "Coffre disponible dans " .. tostring(remaining) .. " s", "info")
-		return
-	end
-	profile.FreeChestAt = now + Config.Game.FreeChestInterval
-	chestUntil[player.UserId] = now + Config.Game.FreeChestBoostTime
-	Services.RemoteService.Notify(player, "COFFRE : x2 Argent + x2 Portee pendant " .. tostring(math.floor(Config.Game.FreeChestBoostTime / 60)) .. " min !", "success")
+        local character = hit.Parent
+        if not character or not character:IsA("Model") then
+                return
+        end
+        local player = Players:GetPlayerFromCharacter(character)
+        if not player then
+                return
+        end
+        local profile = Services.DataManager.GetProfile(player)
+        if not profile then
+                return
+        end
+        local now = os.clock()
+        local last = profile.FreeChestAt or 0
+        if now < last then
+                local remaining = math.ceil(last - now)
+                Services.RemoteService.Notify(player, "Coffre disponible dans " .. tostring(remaining) .. " s", "info")
+                return
+        end
+        profile.FreeChestAt = now + Config.Game.FreeChestInterval
+        chestUntil[player.UserId] = now + Config.Game.FreeChestBoostTime
+        Services.RemoteService.Notify(player, "COFFRE : x2 Argent + x2 Portee pendant " .. tostring(math.floor(Config.Game.FreeChestBoostTime / 60)) .. " min !", "success")
 end
 
 --------------------------------------------------------------------
@@ -112,39 +112,39 @@ end
 --------------------------------------------------------------------
 
 local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
-	local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
-	if not player then
-		return Enum.ProductPurchaseDecision.NotProcessed
-	end
-	local productId = receiptInfo.ProductId
-	local profile = Services.DataManager.GetProfile(player)
-	if not profile then
-		return Enum.ProductPurchaseDecision.NotProcessed
-	end
+        local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
+        if not player then
+                return Enum.ProductPurchaseDecision.NotProcessed
+        end
+        local productId = receiptInfo.ProductId
+        local profile = Services.DataManager.GetProfile(player)
+        if not profile then
+                return Enum.ProductPurchaseDecision.NotProcessed
+        end
 
-	-- match by Config.DevProducts name (IDs filled in by the owner)
-	local matched: string? = nil
-	for key, id in pairs(Config.DevProducts) do
-		if id ~= 0 and id == productId then
-			matched = key
-			break
-		end
-	end
-	if not matched then
-		-- unmatched product: grant a default cash pack so receipts never void
-		Services.DataManager.AddCash(player, 5000 * 2 ^ profile.Rebirths)
-		return Enum.ProductPurchaseDecision.PurchaseGranted
-	end
+        -- match by Config.DevProducts name (IDs filled in by the owner)
+        local matched: string? = nil
+        for key, id in pairs(Config.DevProducts) do
+                if id ~= 0 and id == productId then
+                        matched = key
+                        break
+                end
+        end
+        if not matched then
+                -- unmatched product: grant a default cash pack so receipts never void
+                Services.DataManager.AddCash(player, 5000 * 2 ^ profile.Rebirths)
+                return Enum.ProductPurchaseDecision.PurchaseGranted
+        end
 
-	if matched == "CashPack1" or matched == "CashPack2" then
-		local amount = Config.DevProductRewards[matched].Amount * 2 ^ profile.Rebirths
-		Services.DataManager.AddCash(player, amount)
-		Services.RemoteService.Notify(player, "+" .. Util.Short(amount) .. " $ !", "success")
-	elseif matched == "LuckyPotion" then
-		potionUntil[player.UserId] = os.clock() + Config.DevProductRewards.LuckyPotion.Minutes * 60
-		Services.RemoteService.Notify(player, "Potion de chance active !", "success")
-	end
-	return Enum.ProductPurchaseDecision.PurchaseGranted
+        if matched == "CashPack1" or matched == "CashPack2" then
+                local amount = Config.DevProductRewards[matched].Amount * 2 ^ profile.Rebirths
+                Services.DataManager.AddCash(player, amount)
+                Services.RemoteService.Notify(player, "+" .. Util.Short(amount) .. " $ !", "success")
+        elseif matched == "LuckyPotion" then
+                potionUntil[player.UserId] = os.clock() + Config.DevProductRewards.LuckyPotion.Minutes * 60
+                Services.RemoteService.Notify(player, "Potion de chance active !", "success")
+        end
+        return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 --------------------------------------------------------------------
@@ -152,20 +152,22 @@ end
 --------------------------------------------------------------------
 
 local function onPromptPass(player: Player, passKey: string)
-	local id = Config.Gamepasses[passKey]
-	if not id or id == 0 then
-		Services.RemoteService.Notify(player, "Ce gamepass n'est pas encore configure", "error")
-		return
-	end
-	MarketplaceService:PromptGamePassPurchase(player, id)
+        local id = Config.Gamepasses[passKey]
+        if not id or id == 0 then
+                Services.RemoteService.Notify(player, "Ce gamepass n'est pas encore configure", "error")
+                return
+        end
+        pcall(function()
+                MarketplaceService:PromptGamePassPurchase(player, id)
+        end)
 end
 
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, _passId: number, purchased: boolean)
-	if purchased then
-		passCache[player.UserId] = nil -- refetch
-		MonetizationService.GetPasses(player)
-		Services.RemoteService.Notify(player, "Merci pour ton soutien ! Boost actif", "success")
-	end
+        if purchased then
+                passCache[player.UserId] = nil -- refetch
+                MonetizationService.GetPasses(player)
+                Services.RemoteService.Notify(player, "Merci pour ton soutien ! Boost actif", "success")
+        end
 end)
 
 --------------------------------------------------------------------
@@ -173,20 +175,20 @@ end)
 --------------------------------------------------------------------
 
 function MonetizationService.PromptPass(player: Player, passKey: string)
-	onPromptPass(player, passKey)
+        onPromptPass(player, passKey)
 end
 
 function MonetizationService.Init(services: { [string]: any })
-	Services = services
-	local world = Services.MapService.GetWorld()
-	if world.FreeChestPad then
-		world.FreeChestPad.Touched:Connect(onChestTouched)
-	end
-	MarketplaceService.ProcessReceipt = processReceipt
+        Services = services
+        local world = Services.MapService.GetWorld()
+        if world.FreeChestPad then
+                world.FreeChestPad.Touched:Connect(onChestTouched)
+        end
+        MarketplaceService.ProcessReceipt = processReceipt
 end
 
 function MonetizationService.IsChestBonusRange(player: Player): boolean
-	return MonetizationService.IsChestActive(player)
+        return MonetizationService.IsChestActive(player)
 end
 
 return MonetizationService

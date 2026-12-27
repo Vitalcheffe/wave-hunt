@@ -28,6 +28,7 @@ local function newProfile(): { [string]: any }
                 WeaponsOwned = weaponsOwned,
                 CurrentWeapon = 1,
                 Animals = {},
+                RanchIndex = 0,
                 LuckPotionUntil = 0,
                 FreeChestAt = 0,
                 Cash = Config.Economy.StartingCash,
@@ -104,6 +105,7 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                 Weapons = weapons,
                 CurrentWeapon = profile.CurrentWeapon,
                 Animals = animals,
+                RanchIndex = profile.RanchIndex,
                 LuckPotionUntil = profile.LuckPotionUntil,
                 FreeChestAt = profile.FreeChestAt,
                 Cash = profile.Cash,
@@ -167,6 +169,9 @@ local function deserialize(data: { [string]: any }?): { [string]: any }
                                 end
                         end
                 end
+        end
+        if type(data.RanchIndex) == "number" then
+                profile.RanchIndex = Util.Clamp(math.floor(data.RanchIndex), 0, Config.Game.RanchCount)
         end
         if type(data.LuckPotionUntil) == "number" then
                 profile.LuckPotionUntil = 0 -- potions never persist

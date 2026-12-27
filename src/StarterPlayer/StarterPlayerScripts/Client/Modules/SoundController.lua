@@ -1,5 +1,5 @@
 --!strict
--- WAVE HUNT — SoundController: rbxasset cues for fire, dice, cash, wave,
+-- WAVE HUNT — SoundController: rbxasset cues for fire, hit, dice, cash, wave,
 -- capture, rebirth. Volume is modest; the klaxon sells the wave.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,11 @@ local Services: { [string]: any } = {}
 local group: SoundGroup
 
 local sounds: { [string]: Sound } = {}
+
+-- Previous wave phase seen on RE_WaveUpdate. That event repeats every 0.5-1 s
+-- during Warning/Sweep, so the cues below fire ONLY on phase transitions
+-- (klaxon machine-gun fix): WaveHorn on Idle->Warning, Alarm on Warning->Sweep.
+local lastPhase = "Idle"
 
 local function ensureSound(key: string, asset: string, volume: number, playbackSpeed: number?): Sound
 	local existing = sounds[key]
@@ -39,7 +44,11 @@ function SoundController.Play(key: string)
 	if not asset then
 		return
 	end
-	local sound = ensureSound(key, asset, key == "WaveHorn" and 0.6 or 0.35)
+	local volume = 0.35
+	if key == "WaveHorn" then
+		volume = 0.6
+	end
+	local sound = ensureSound(key, asset, volume)
 	sound:Play()
 end
 
@@ -47,16 +56,21 @@ function SoundController.Init(services: { [string]: any })
 	Services = services
 	group = Util.Make("SoundGroup", { Volume = 0.8, Parent = SoundService })
 
-	-- wave klaxon on warning phase
+	-- wave klaxon on warning phase (transition only)
 	Services.RemoteService.Event(Config.Remotes.RE_WaveUpdate).OnClientEvent:Connect(function(payload)
 		if type(payload) ~= "table" then
 			return
 		end
-		if payload.Phase == "Warning" then
+		local phase = payload.Phase
+		if phase ~= "Warning" and phase ~= "Sweep" then
+			phase = "Idle"
+		end
+		if phase == "Warning" and lastPhase == "Idle" then
 			SoundController.Play("WaveHorn")
-		elseif payload.Phase == "Sweep" then
+		elseif phase == "Sweep" and lastPhase == "Warning" then
 			SoundController.Play("Alarm")
 		end
+		lastPhase = phase
 	end)
 end
 

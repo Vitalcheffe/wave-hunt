@@ -80,7 +80,11 @@ local function buildCreature(species: { [string]: any }, scale: number): Model
                 part("EyeR", Vector3.new(0.6 * s, 0.6 * s, 0.4 * s), Color3.fromRGB(220, 70, 70), Vector3.new(1.2 * s, 3.2 * s, 6.1 * s))
                 for i = 1, 5 do
                         local seg = 3.2 - i * 0.35
-                        part("Seg" .. i, Vector3.new(seg * s, seg * s, 3.2 * s), i % 2 == 0 and accent or bodyColor, Vector3.new(0, 1.8 * s, 1.6 * s - i * 3 * s))
+                        local segColor = bodyColor
+                        if i % 2 == 0 then
+                                segColor = accent
+                        end
+                        part("Seg" .. i, Vector3.new(seg * s, seg * s, 3.2 * s), segColor, Vector3.new(0, 1.8 * s, 1.6 * s - i * 3 * s))
                 end
                 part("Tongue", Vector3.new(0.5 * s, 0.5 * s, 1.6 * s), Color3.fromRGB(220, 90, 90), Vector3.new(0, 2.2 * s, 6.8 * s))
         elseif arch == "Bird" then
@@ -310,6 +314,9 @@ function SpeciesService.WaveWarn(maxZone: number)
                 if animal.Zone <= maxZone then
                         animal.Target = animal.Home - Vector3.new(0, 0, 60)
                         animal.NextMoveAt = 0
+                        -- keep the flee target: without Walking, the wander beat
+                        -- re-picks a target around Home and cancels the flee
+                        animal.Walking = true
                 end
         end
 end
@@ -330,7 +337,7 @@ end
 --------------------------------------------------------------------
 
 function SpeciesService.BuildCreatureFor(species: { [string]: any }, scale: number): Model
-	return buildCreature(species, scale)
+        return buildCreature(species, scale)
 end
 
 function SpeciesService.GetAnimal(id: number): { [string]: any }

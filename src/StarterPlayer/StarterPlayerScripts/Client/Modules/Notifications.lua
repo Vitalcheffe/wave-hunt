@@ -4,6 +4,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -46,11 +47,11 @@ function Notifications.Show(text: string, kind: string)
 	-- slide in
 	toast.Position = UDim2.new(0, 0, 0, 10)
 	local tweenInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	local tween = game:GetService("TweenService"):Create(toast, tweenInfo, { Position = UDim2.new(0, 0, 0, 0) })
+	local tween = TweenService:Create(toast, tweenInfo, { Position = UDim2.new(0, 0, 0, 0) })
 	tween:Play()
 	task.delay(LIFETIME, function()
 		if toast.Parent then
-			local fade = game:GetService("TweenService"):Create(
+			local fade = TweenService:Create(
 				toast,
 				TweenInfo.new(0.3),
 				{ BackgroundTransparency = 1, TextTransparency = 1 }

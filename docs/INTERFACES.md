@@ -64,16 +64,16 @@ DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose 
 
 | Remote | Type | Caller -> | Payload |
 | --- | --- | --- | --- |
-| RF_GetStats | RF | client | `{Cash, Range, Income, Rebirths, Wave = {Phase, Type, Countdown}, Carried = bool, LuckMult, NextRebirthCost, Passes = {DoubleCash, LuckyCharm, VIP, SpeedBoost}}` |
-| RF_GetRanchState | RF | client | `{Claimed, RanchIndex, FenceLevel, Slots, Animals (JSON-safe list), BaseLevel, TrainingLevel, TreadmillLevel, WeaponsOwned, CurrentWeapon, SellRatio}` |
-| RF_BuyUpgrade | RF | client | `kind: "Weapon" \| "Fence" \| "Base" \| "Training" \| "Treadmill"`, `id/level: number` -> `{Ok, Err?}` |
+| RF_GetStats | RF | client | `{Cash, Range, Income, Rebirths, NextRebirthCost, AnimalCount, Slots, Carried = bool, CarriedName = string?, Wave = {Phase, Type, Countdown, Front}, LuckMult, Passes = {DoubleCash, LuckyCharm, VIP, SpeedBoost}}` |
+| RF_GetRanchState | RF | client | `{Claimed, RanchIndex = number (0 if unclaimed), SavedRanchIndex, FenceLevel, Slots, Animals (JSON-safe list), BaseLevel, TrainingLevel, TreadmillLevel, WeaponsOwned, CurrentWeapon, SellRatio, Rebirths}` |
+| RF_BuyUpgrade | RF | client | `kind: "Weapon" \| "Fence" \| "Base" \| "Training" \| "Treadmill" \| "Pass"`, `id: number?` -> `{Ok, Err?}`. Level kinds: `id` is the target level and must be exactly `current + 1` (`nil` = `current + 1`, backward compat; anything else -> `{Ok=false, Err="SKIP"}`) |
 | RF_SetWeapon | RF | client | `weaponId` -> `{Ok, Err?}` |
-| RF_RanchAction | RF | client | `action: "Sell" \| "SellAll" \| "EquipBest"`, `animalIndex?` -> `{Ok, Err?}` |
+| RF_RanchAction | RF | client | `action: "Sell" \| "SellAll" \| "EquipBest"`, `animalIndex?` -> `{Ok, Err?}`. EquipBest: animals sorted by Value desc so the best fill the slots; surplus beyond slots auto-sold at SellRatio (RE_Notify) |
 | RF_Rebirth | RF | client | `nil` -> `{Ok, Err?}` |
 | RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` |
 | RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) |
-| RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone}` |
-| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Species = {...}, SizeIdx, MaterialIdx, Value, Rarity, OneIn}` (dice overlay + capture banner) |
+| RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone, Front, Speed}` — numbers/strings only; NO Color (client derives it from `Config.Wave.Types[Type].Color`) |
+| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner) |
 | RE_RanchUpdated | RE | server -> client | `{Event = "Claimed" \| "Purchased" \| "AnimalIn" \| "AnimalOut" \| "Rebirth"}` |
 | RE_Notify | RE | server -> client | `{Text, Kind = "info" \| "success" \| "error"}` |
 
@@ -104,8 +104,11 @@ caughtValue = species.Value * sizeMult * materialMult
 -- 1. throttled OK
 -- 2. TargetKind = "Animal": distance <= player.Range AND target zone accessible:
 --    ZoneRangeRequired(target.Zone) <= player.Range
--- 3. target is alive, in the same zone claimed by the raycast direction
--- 4. LOS check not required v1 (corridor is flat, gates are visual)
+-- 3. TargetKind = "Dummy": player has a claimed ranch AND
+--    (ranch.DummyPad.Position - characterRoot.Position).Magnitude <= player.Range
+--    (silent reject otherwise)
+-- 4. target is alive, in the same zone claimed by the raycast direction
+-- 5. LOS check not required v1 (corridor is flat, gates are visual)
 -- On accept: animal dies (server-animated fall + fade), catch spawns at animal position,
 --            RE_CaptureResult fires, catch is grabbable by killer for 10s (priority), others for DropGrabWindow
 ```
@@ -114,10 +117,11 @@ caughtValue = species.Value * sizeMult * materialMult
 
 1. Kill -> `Catch` entity (mini version of animal, floating bob) spawns at kill spot.
 2. Killer touches catch first 10s = exclusive; after that anyone may grab (the social drama knob).
-3. Carrier: catch floats above head (server CFrame animation), walkspeed *= `CarryWalkMult`.
-4. Deliver: touch own ranch's **collection pad** -> animal parked into a free slot (if full: RE_Notify error, catch stays carried).
-5. If a wave front passes the carrier: knockback + catch DROPS at that spot, becomes grabbable by anyone for `DropGrabWindow` seconds, then despawns.
-6. Wave passing a free catch (not carried) destroys it.
+3. Every un-carried catch despawns at its expiry: spawned catches after 120s, dropped after `DropGrabWindow` seconds (`DroppedAt` is display-only).
+4. Carrier: catch floats above head (server CFrame animation), walkspeed *= `CarryWalkMult`.
+5. Deliver: touch own ranch's **collection pad** -> animal parked into a free slot (if full: RE_Notify error, catch stays carried).
+6. If a wave front passes the carrier: knockback + catch DROPS at that spot, becomes grabbable by anyone for `DropGrabWindow` seconds, then despawns.
+7. Wave passing a free catch (not carried) destroys it.
 
 ## Ranch income loop (RanchService, every 1s per claimed ranch)
 
@@ -140,11 +144,11 @@ income * (chestActive and 2 or 1)
   - carrying -> drop (see contract above) + knockback + 1.5s stun;
   - not carrying -> knockback + stun only;
   - wild animals in swept path -> despawn; catches on ground -> destroyed.
-- Client renders the wall from `RE_WaveUpdate` (position shared each 0.5s via the same event's `Front` field when Sweeping).
+- Client renders the wall from `RE_WaveUpdate` (position shared each 0.5s via the same event's `Front` field when Sweeping; wall color derived from `Config.Wave.Types[Type].Color`).
 
 ## Zone gates (TrainingService)
 
-Gate pads at each zone entrance: locked while `Range < Zones[z].RangeRequired`; unlock animates on threshold. Range sources: dummy shots (`DummyBaseGain * Training[t].Gain * 1.25^Rebirths` per hit) and animal hits (+1 flat). `RE_StatsUpdated` carries Range.
+Gate pads at each zone entrance: locked while `Range < Zones[z].RangeRequired`; unlock animates on threshold. Range sources: dummy shots (`DummyBaseGain * Training[t].Gain * 1.25^Rebirths` per hit) and animal hits (+1 flat); both are doubled while the free chest is active. `RE_StatsUpdated` carries Range.
 
 ## Tributes (UpgradeService)
 

@@ -31,7 +31,6 @@ local function broadcast()
                 Countdown = state.Countdown,
                 MaxZone = state.MaxZone,
                 Front = state.Front,
-                Color = state.Color,
                 Speed = state.Speed,
         })
 end
@@ -99,6 +98,21 @@ local function applyPassEffects(player: Player, reward: number)
         -- not in refuge: hit!
         Services.CaptureService.WaveHit(player)
         root.AssemblyLinearVelocity = Vector3.new(0, 30, -60)
+        -- contract: 1.5s stun. Restore is recalculated from the profile via
+        -- ApplyWalkSpeed, so it can never stack stale values with carry/treadmill math.
+        local humanoid = character:FindFirstChildOfClass("Humanoid")
+        if humanoid then
+                local stunned = pcall(function()
+                        humanoid.WalkSpeed = 0
+                end)
+                if stunned then
+                        task.delay(1.5, function()
+                                if player.Parent == Players then
+                                        Services.UpgradeService.ApplyWalkSpeed(player)
+                                end
+                        end)
+                end
+        end
 end
 
 local function sweepStep(dt: number): boolean

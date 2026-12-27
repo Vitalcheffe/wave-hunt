@@ -21,6 +21,21 @@ local function newLabel(props: { [string]: any }): TextLabel
 	return Util.Make("TextLabel", props) :: TextLabel
 end
 
+-- statement-form helpers (no value-position and/or conditionals)
+local function materialForGround(zone: { [string]: any }): Enum.Material
+	if zone.Grass then
+		return Enum.Material.Grass
+	end
+	return Enum.Material.Sand
+end
+
+local function sideLabel(side: number): string
+	if side < 0 then
+		return "L"
+	end
+	return "R"
+end
+
 --------------------------------------------------------------------
 -- Lighting & atmosphere (server sets the base; client fogs per zone)
 --------------------------------------------------------------------
@@ -162,7 +177,10 @@ local function decorateZone(zoneIndex: number, zoneStartZ: number, zoneEndZ: num
 	end
 	local seeded = Random.new(zoneIndex * 7)
 	for _ = 1, 12 do
-		local side = seeded:NextInteger(0, 1) == 0 and -1 or 1
+		local side = -1
+		if seeded:NextInteger(0, 1) == 1 then
+			side = 1
+		end
 		local x = side * seeded:NextNumber(52, 66)
 		local z = seeded:NextNumber(zoneStartZ + 10, zoneEndZ - 10)
 		local position = Vector3.new(x, 4, z)
@@ -175,7 +193,11 @@ local function decorateZone(zoneIndex: number, zoneStartZ: number, zoneEndZ: num
 		end
 	end
 	for _ = 1, 5 do
-		local x = (seeded:NextInteger(0, 1) == 0 and -1 or 1) * seeded:NextNumber(45, 62)
+		local sideSign = -1
+		if seeded:NextInteger(0, 1) == 1 then
+			sideSign = 1
+		end
+		local x = sideSign * seeded:NextNumber(45, 62)
 		local z = seeded:NextNumber(zoneStartZ + 15, zoneEndZ - 15)
 		rock(Vector3.new(x, 1.5, z), seeded:NextNumber(0.6, 1.6), Config.Theme.Stone)
 	end
@@ -465,7 +487,7 @@ local function buildZone(index: number)
 		Name = "Ground" .. index,
 		Size = Vector3.new(Config.Game.CorridorWidth, 2, Config.Game.ZoneLength),
 		Color = zone.Ground,
-		Material = zone.Grass and Enum.Material.Grass or Enum.Material.Sand,
+		Material = materialForGround(zone),
 		Position = Vector3.new(0, -0.5, startZ + Config.Game.ZoneLength / 2),
 		Anchored = true,
 		Parent = World.Folder,
@@ -502,7 +524,7 @@ local function buildCorridorWalls()
 	local totalLength = Config.Game.ZoneCount * Config.Game.ZoneLength
 	for _, side in ipairs({ -1, 1 }) do
 		makePart({
-			Name = "CorridorWall" .. (side < 0 and "L" or "R"),
+			Name = "CorridorWall" .. sideLabel(side),
 			Size = Vector3.new(Config.Game.WallThickness, Config.Game.WallHeight, totalLength),
 			Color = theme.Stone,
 			Material = Enum.Material.Concrete,

@@ -168,6 +168,28 @@ local function buildWaveBanner()
 	})
 end
 
+-- Live wave pill update, driven by RE_WaveUpdate and by stats.Wave.
+-- The wave color is derived CLIENT-side (the server no longer ships a Color
+-- field in the payload): Config.Wave.Types[Type].Color, guarded for a nil
+-- or unknown Type.
+local function updateWavePill(phase: string, typeName: string, countdown: number?)
+	if phase == "Sweep" then
+		local waveType = Config.Wave.Types[typeName]
+		local pillColor = THEME.Danger
+		if waveType and waveType.Color then
+			pillColor = waveType.Color
+		end
+		wavePill.BackgroundColor3 = pillColor
+		waveLabel.Text = "VAGUE " .. string.upper(typeName) .. " EN COURS !"
+	elseif phase == "Warning" then
+		wavePill.BackgroundColor3 = THEME.WaveWarning
+		waveLabel.Text = "VAGUE " .. string.upper(typeName) .. " DANS " .. tostring(countdown) .. " s"
+	else
+		wavePill.BackgroundColor3 = THEME.Background
+		waveLabel.Text = "Prochaine vague dans " .. tostring(countdown) .. " s"
+	end
+end
+
 --------------------------------------------------------------------
 -- Weapon bar (bottom-center)
 --------------------------------------------------------------------
@@ -246,16 +268,28 @@ local function refreshWeaponBar(ranchState: { [string]: any })
 		return
 	end
 	local owned: { [number]: boolean } = {}
-	for _, id in ipairs(ranchState.WeaponsOwned) do
+	for _, id in ipairs(ranchState.WeaponsOwned or {}) do
 		owned[id] = true
 	end
 	for _, entry in ipairs(weaponButtons) do
 		local isOwned = owned[entry.Id]
 		local isCurrent = ranchState.CurrentWeapon == entry.Id
-		entry.Button.BackgroundColor3 = isCurrent
-			and THEME.Primary
-			or (isOwned and Color3.fromRGB(62, 66, 70) or Color3.fromRGB(40, 42, 45))
-		entry.Cost.Text = isOwned and (ranchState.CurrentWeapon == entry.Id and "EN MAIN" or "ACHETE") or Util.Short(Config.Weapons[entry.Id].Cost) .. " $"
+		if isCurrent then
+			entry.Button.BackgroundColor3 = THEME.Primary
+		elseif isOwned then
+			entry.Button.BackgroundColor3 = Color3.fromRGB(62, 66, 70)
+		else
+			entry.Button.BackgroundColor3 = Color3.fromRGB(40, 42, 45)
+		end
+		if isOwned then
+			if ranchState.CurrentWeapon == entry.Id then
+				entry.Cost.Text = "EN MAIN"
+			else
+				entry.Cost.Text = "ACHETE"
+			end
+		else
+			entry.Cost.Text = Util.Short(Config.Weapons[entry.Id].Cost) .. " $"
+		end
 	end
 end
 
@@ -263,6 +297,115 @@ InvokeSetWeapon = function(id: number)
 	local rf = Services.RemoteService.Function(Config.Remotes.RF_SetWeapon)
 	rf:InvokeServer(id)
 	refreshRanch(nil)
+end
+
+--------------------------------------------------------------------
+-- Rebirth bar (HUD bottom-left): persistent button + Rebirths badge
+--------------------------------------------------------------------
+
+local rebirthButton: TextButton
+local rebirthCountLabel: TextLabel
+
+local function buildRebirthBar()
+	local panel = frame({
+		Name = "RebirthBar",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.new(0, 12, 1, -64),
+		Size = UDim2.new(0, 250, 0, 46),
+		BackgroundColor3 = THEME.Background,
+		BackgroundTransparency = 0.12,
+		Parent = gui,
+	})
+	mk("UICorner", { CornerRadius = UDim.new(0, 10), Parent = panel })
+	mk("UIStroke", { Color = THEME.AccentDark, Thickness = 1.5, Transparency = 0.35, Parent = panel })
+
+	-- persistent Rebirths count badge ("R3") next to the button
+	local badge = frame({
+		Name = "Count",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 6, 0.5, 0),
+		Size = UDim2.new(0, 46, 1, -12),
+		BackgroundColor3 = THEME.Accent,
+		Parent = panel,
+	})
+	mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = badge })
+	rebirthCountLabel = label({
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		Text = "R0",
+		TextColor3 = THEME.Background,
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		Parent = badge,
+	})
+
+	rebirthButton = button({
+		Name = "Rebirth",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		Size = UDim2.new(1, -62, 1, -12),
+		BackgroundColor3 = THEME.Accent,
+		Text = "REBIRTH  -- $",
+		TextColor3 = THEME.Background,
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		AutoButtonColor = true,
+		Parent = panel,
+	})
+	mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = rebirthButton })
+	rebirthButton.MouseButton1Click:Connect(function()
+		local rf = Services.RemoteService.Function(Config.Remotes.RF_Rebirth)
+		local ok, result = pcall(function()
+			return rf:InvokeServer()
+		end)
+		if ok and type(result) == "table" and result.Ok == true then
+			if Services.SoundController then
+				Services.SoundController.Play("Rebirth")
+			end
+			if Services.Notifications then
+				Services.Notifications.Show("Rebirth ! x2 revenus permanents", "success")
+			end
+			refreshAll()
+			return
+		end
+		local errText = "Rebirth indisponible"
+		if not ok then
+			errText = tostring(result)
+		elseif type(result) == "table" and result.Err then
+			errText = tostring(result.Err)
+		end
+		if Services.Notifications then
+			Services.Notifications.Show(errText, "error")
+		end
+	end)
+end
+
+-- NextRebirthCost is the new field name; RebirthCost tolerated during migration.
+local function refreshRebirth(stats: { [string]: any })
+	if not stats then
+		return
+	end
+	local cost = stats.NextRebirthCost or stats.RebirthCost or 0
+	if type(cost) ~= "number" then
+		cost = 0
+	end
+	local rebirths = stats.Rebirths or 0
+	if type(rebirths) ~= "number" then
+		rebirths = 0
+	end
+	local cash = stats.Cash
+	if type(cash) ~= "number" then
+		cash = 0
+	end
+	rebirthCountLabel.Text = "R" .. tostring(rebirths)
+	rebirthButton.Text = "REBIRTH  " .. Util.Short(cost) .. " $"
+	if cash >= cost then
+		rebirthButton.BackgroundColor3 = THEME.Accent
+		rebirthButton.TextColor3 = THEME.Background
+	else
+		rebirthButton.BackgroundColor3 = Color3.fromRGB(70, 60, 58)
+		rebirthButton.TextColor3 = THEME.MutedText
+	end
 end
 
 --------------------------------------------------------------------
@@ -341,6 +484,10 @@ local function buildOverlays()
 end
 
 local function showCapture(result: { [string]: any })
+	-- animal impact cue, fired on RE_CaptureResult arrival
+	if Services.SoundController then
+		Services.SoundController.Play("Hit")
+	end
 	-- dice spin
 	overlayFrame.Visible = true
 	capturePanel.Visible = false
@@ -361,20 +508,27 @@ local function showCapture(result: { [string]: any })
 		end
 		overlayDice.Text = table.concat(shown, "  x  ")
 		overlayLuck.Text = "LUCK x" .. Util.Short(result.Luck or 1)
-		Services.SoundController.Play("Dice")
+		if Services.SoundController then
+			Services.SoundController.Play("Dice")
+		end
 		task.wait(1.1)
 		overlayFrame.Visible = false
 		-- capture banner
 		local species = result.Species
-		captureTitle.Text = species.Name .. " attrape !"
+		if type(species) ~= "table" then
+			species = {}
+		end
+		captureTitle.Text = (species.Name or "?") .. " attrape !"
 		local detailLines = {
-			species.Rarity .. "  -  " .. (result.SizeName or ""),
+			(species.Rarity or "?") .. "  -  " .. (result.SizeName or ""),
 			(result.MaterialName or "") .. "  -  " .. Util.Short(result.Value or 0) .. " $",
 			"Chance : " .. tostring(result.OneIn or "?"),
 		}
 		captureDetails.Text = table.concat(detailLines, "  |  ")
 		capturePanel.Visible = true
-		Services.SoundController.Play("Catch")
+		if Services.SoundController then
+			Services.SoundController.Play("Catch")
+		end
 		task.wait(2.2)
 		capturePanel.Visible = false
 	end)
@@ -424,13 +578,17 @@ local function shopItemCard(props: { [string]: any }, y: number): Frame
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = UDim2.new(1, -10, 0.5, 0),
 		Size = UDim2.new(0, 120, 0, 40),
-		BackgroundColor3 = props.Affordable and THEME.Primary or Color3.fromRGB(70, 60, 58),
 		Text = props.PriceText or "",
 		TextColor3 = THEME.PanelText,
 		TextScaled = true,
 		Font = Enum.Font.GothamBold,
 		Parent = card,
 	})
+	if props.Affordable then
+		buy.BackgroundColor3 = THEME.Primary
+	else
+		buy.BackgroundColor3 = Color3.fromRGB(70, 60, 58)
+	end
 	mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = buy })
 	buy.MouseButton1Click:Connect(function()
 		if props.OnBuy then
@@ -457,15 +615,28 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 	clearShopContent()
 	local y = 8
 	local rf = Services.RemoteService.Function(Config.Remotes.RF_BuyUpgrade)
+	-- affordability compares need a real number (default 0 on partial payloads)
+	local cash = 0
+	if type(stats.Cash) == "number" then
+		cash = stats.Cash
+	end
 	if activeTab == "Weapon" then
 		for id = 1, #Config.Weapons do
 			local w = Config.Weapons[id]
 			local owned = table.find(ranchState.WeaponsOwned or {}, id) ~= nil
 			local current = ranchState.CurrentWeapon == id
+			local title = w.Name
+			if current then
+				title = w.Name .. "  [EN MAIN]"
+			end
+			local priceText = Util.Short(w.Cost) .. " $"
+			if owned then
+				priceText = "ACHETE"
+			end
 			local card = shopItemCard({
-				Title = w.Name .. (current and "  [EN MAIN]" or ""),
+				Title = title,
 				Sub = tostring(w.Dice) .. " des par tir",
-				PriceText = owned and "ACHETE" or Util.Short(w.Cost) .. " $",
+				PriceText = priceText,
 				Affordable = true,
 				OnBuy = function()
 					if not owned then
@@ -482,7 +653,12 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 	elseif activeTab == "Fence" then
 		for i = 1, #Config.Enclosure.FenceLevels do
 			local f = Config.Enclosure.FenceLevels[i]
-			local state = i < (ranchState.FenceLevel or 1) and "TERMINE" or (i == ranchState.FenceLevel and "ACTUEL" or nil)
+			local state: string? = nil
+			if i < (ranchState.FenceLevel or 1) then
+				state = "TERMINE"
+			elseif i == ranchState.FenceLevel then
+				state = "ACTUEL"
+			end
 			if state then
 				shopItemCard({
 					Title = f.Name .. "  [" .. state .. "]",
@@ -497,9 +673,9 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 					Title = f.Name,
 					Sub = tostring(f.Slots) .. " emplacements  " .. tributeText(f.Tribute),
 					PriceText = Util.Short(f.Cost) .. " $",
-					Affordable = stats.Cash >= f.Cost,
+					Affordable = cash >= f.Cost,
 					OnBuy = function()
-						rf:InvokeServer("Fence", 1)
+						rf:InvokeServer("Fence", i)
 						refreshAll()
 					end,
 					Parent = shopContent,
@@ -524,9 +700,9 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 					Title = "Tapis niveau " .. tostring(i),
 					Sub = "+1.5 vitesse  " .. tributeText(lv.Tribute),
 					PriceText = Util.Short(lv.Cost) .. " $",
-					Affordable = stats.Cash >= lv.Cost,
+					Affordable = cash >= lv.Cost,
 					OnBuy = function()
-						rf:InvokeServer("Treadmill", 1)
+						rf:InvokeServer("Treadmill", i)
 						refreshAll()
 					end,
 					Parent = shopContent,
@@ -551,9 +727,9 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 					Title = "Ranch niveau " .. tostring(i),
 					Sub = "+6% revenus d'enclos  " .. tributeText(lv.Tribute),
 					PriceText = Util.Short(lv.Cost) .. " $",
-					Affordable = stats.Cash >= lv.Cost,
+					Affordable = cash >= lv.Cost,
 					OnBuy = function()
-						rf:InvokeServer("Base", 1)
+						rf:InvokeServer("Base", i)
 						refreshAll()
 					end,
 					Parent = shopContent,
@@ -578,9 +754,9 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 					Title = t.Name,
 					Sub = "+" .. tostring(t.Gain) .. " portee par tir sur le mannequin",
 					PriceText = Util.Short(t.Cost) .. " $",
-					Affordable = stats.Cash >= t.Cost,
+					Affordable = cash >= t.Cost,
 					OnBuy = function()
-						rf:InvokeServer("Training", 1)
+						rf:InvokeServer("Training", i)
 						refreshAll()
 					end,
 					Parent = shopContent,
@@ -597,10 +773,18 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
 		}
 		for _, pass in ipairs(passes) do
 			local owned = stats.Passes and stats.Passes[pass.Key]
+			local title = pass.Title
+			if owned then
+				title = pass.Title .. "  [ACTIF]"
+			end
+			local priceText = pass.Price
+			if owned then
+				priceText = "ACTIF"
+			end
 			shopItemCard({
-				Title = pass.Title .. (owned and "  [ACTIF]" or ""),
+				Title = title,
 				Sub = pass.Sub,
-				PriceText = owned and "ACTIF" or pass.Price,
+				PriceText = priceText,
 				Affordable = not owned,
 				OnBuy = function()
 					rf:InvokeServer("Pass", pass.Key)
@@ -641,7 +825,7 @@ local function buildRanchPanel()
 	})
 	ranchList = mk("ScrollingFrame", {
 		Name = "List",
-		Size = UDim2.new(1, -16, 1, -110),
+		Size = UDim2.new(1, -16, 0, 292),
 		Position = UDim2.new(0, 8, 0, 40),
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 4,
@@ -649,8 +833,8 @@ local function buildRanchPanel()
 		Parent = ranchPanel,
 	}) :: ScrollingFrame
 	ranchInfo = label({
-		Size = UDim2.new(1, -16, 0, 24),
-		Position = UDim2.new(0, 8, 1, -66),
+		Size = UDim2.new(1, -16, 0, 20),
+		Position = UDim2.new(0, 8, 0, 338),
 		BackgroundTransparency = 1,
 		Text = "",
 		TextColor3 = THEME.MutedText,
@@ -658,9 +842,43 @@ local function buildRanchPanel()
 		Font = Enum.Font.Gotham,
 		Parent = ranchPanel,
 	})
+	local equipBest = button({
+		Name = "EquipBest",
+		Size = UDim2.new(0, 168, 0, 44),
+		Position = UDim2.new(0, 8, 0, 364),
+		BackgroundColor3 = THEME.Accent,
+		Text = "EQUIP BEST",
+		TextColor3 = THEME.Background,
+		TextScaled = true,
+		Font = Enum.Font.GothamBlack,
+		Parent = ranchPanel,
+	})
+	mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = equipBest })
+	equipBest.MouseButton1Click:Connect(function()
+		local rf = Services.RemoteService.Function(Config.Remotes.RF_RanchAction)
+		local ok, result = pcall(function()
+			return rf:InvokeServer("EquipBest", nil)
+		end)
+		if ok and type(result) == "table" and result.Ok == true then
+			if Services.Notifications then
+				Services.Notifications.Show("Equip BEST : meilleurs animaux gardes !", "success")
+			end
+			refreshAll()
+			return
+		end
+		local errText = "Equip BEST indisponible"
+		if not ok then
+			errText = tostring(result)
+		elseif type(result) == "table" and result.Err then
+			errText = tostring(result.Err)
+		end
+		if Services.Notifications then
+			Services.Notifications.Show(errText, "error")
+		end
+	end)
 	local sellAll = button({
-		Size = UDim2.new(1, -16, 0, 44),
-		Position = UDim2.new(0, 8, 1, -54),
+		Size = UDim2.new(0, 170, 0, 44),
+		Position = UDim2.new(0, 182, 0, 364),
 		BackgroundColor3 = THEME.Danger,
 		Text = "TOUT VENDRE (60%)",
 		TextColor3 = THEME.PanelText,
@@ -692,22 +910,27 @@ local function renderRanchPanel(stats: { [string]: any }, ranchState: { [string]
 			Parent = ranchList,
 		})
 		mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = card })
+		local nameText = (animal.Name or "?") .. " " .. (animal.Size or "")
 		label({
 			Size = UDim2.new(1, -110, 0, 24),
 			Position = UDim2.new(0, 8, 0, 4),
 			BackgroundTransparency = 1,
-			Text = animal.Name .. " " .. animal.Size,
+			Text = nameText,
 			TextColor3 = Util.RarityColor(animal.Rarity),
 			TextScaled = true,
 			Font = Enum.Font.GothamBold,
 			TextXAlignment = Enum.TextXAlignment.Left,
 			Parent = card,
 		})
+		local detailText = (animal.Material or "") .. "  -  " .. Util.Short(animal.Income or 0) .. " $/s"
+		if (animal.Aura or 0) > 0 then
+			detailText = detailText .. "  -  AURA"
+		end
 		label({
 			Size = UDim2.new(1, -110, 0, 20),
 			Position = UDim2.new(0, 8, 0, 28),
 			BackgroundTransparency = 1,
-			Text = (animal.Material or "") .. "  -  " .. Util.Short(animal.Income) .. " $/s" .. (animal.Aura > 0 and "  -  AURA" or ""),
+			Text = detailText,
 			TextColor3 = THEME.MutedText,
 			TextScaled = true,
 			Font = Enum.Font.Gotham,
@@ -769,7 +992,9 @@ local function onShoot()
 				TargetId = id,
 				Distance = distance,
 			})
-			Services.SoundController.Play("Fire")
+			if Services.SoundController then
+				Services.SoundController.Play("Fire")
+			end
 		end
 	elseif model.Name == "TrainingDummy" then
 		Services.RemoteService.Event(Config.Remotes.RE_Fire):FireServer({
@@ -777,7 +1002,9 @@ local function onShoot()
 			TargetId = 0,
 			Distance = 0,
 		})
-		Services.SoundController.Play("Fire")
+		if Services.SoundController then
+			Services.SoundController.Play("Fire")
+		end
 	end
 end
 
@@ -787,12 +1014,26 @@ end
 
 local lastStats: { [string]: any } = nil
 local lastRanch: { [string]: any } = nil
+local lastCash: number? = nil
+local lastCashSoundAt = 0
 
 local function applyStats(stats: { [string]: any })
-	if not stats or stats.Cash == nil then
+	if not stats or type(stats.Cash) ~= "number" then
 		return
 	end
 	lastStats = stats
+	-- cash cue: only on increase, throttled to one per 2 s
+	if lastCash ~= nil and stats.Cash > lastCash then
+		local now = os.clock()
+		if now - lastCashSoundAt >= 2 then
+			lastCashSoundAt = now
+			if Services.SoundController then
+				Services.SoundController.Play("Cash")
+			end
+		end
+	end
+	lastCash = stats.Cash
+	refreshRebirth(stats)
 	cashLabel.Text = Util.Short(stats.Cash) .. " $"
 	incomeLabel.Text = "+" .. Util.Short(stats.Income or 0) .. " $/s"
 	rangeLabel.Text = "Portee " .. Util.Short(stats.Range or 0) .. "   |   Rebirths " .. tostring(stats.Rebirths or 0)
@@ -804,16 +1045,11 @@ local function applyStats(stats: { [string]: any })
 	end
 	local wave = stats.Wave
 	if wave then
-		if wave.Phase == "Sweep" then
-			waveLabel.Text = "VAGUE " .. string.upper(wave.Type or "") .. " EN COURS !"
-			wavePill.BackgroundColor3 = THEME.Danger
-		elseif wave.Phase == "Warning" then
-			waveLabel.Text = "VAGUE " .. string.upper(wave.Type or "") .. " DANS " .. tostring(wave.Countdown) .. " s"
-			wavePill.BackgroundColor3 = THEME.WaveWarning
-		else
-			waveLabel.Text = "Prochaine vague dans " .. tostring(wave.Countdown) .. " s"
-			wavePill.BackgroundColor3 = THEME.Background
+		local phase = wave.Phase
+		if type(phase) ~= "string" then
+			phase = "Idle"
 		end
+		updateWavePill(phase, tostring(wave.Type or ""), wave.Countdown)
 	end
 end
 
@@ -874,6 +1110,7 @@ function UIController.Init(services: { [string]: any })
 	buildWeaponBar()
 	buildOverlays()
 	buildRanchPanel()
+	buildRebirthBar()
 
 	-- shop panel shell
 	shopPanel = frame({
@@ -929,7 +1166,11 @@ function UIController.Init(services: { [string]: any })
 		b.MouseButton1Click:Connect(function()
 			activeTab = tab.Key
 			for _, entry in ipairs(shopTabs) do
-				entry.Button.BackgroundColor3 = entry.Key == activeTab and THEME.Primary or Color3.fromRGB(45, 48, 52)
+				if entry.Key == activeTab then
+					entry.Button.BackgroundColor3 = THEME.Primary
+				else
+					entry.Button.BackgroundColor3 = Color3.fromRGB(45, 48, 52)
+				end
 			end
 			refreshAll()
 		end)
@@ -962,6 +1203,16 @@ function UIController.Init(services: { [string]: any })
 
 	-- events
 	Services.RemoteService.Event(Config.Remotes.RE_StatsUpdated).OnClientEvent:Connect(applyStats)
+	Services.RemoteService.Event(Config.Remotes.RE_WaveUpdate).OnClientEvent:Connect(function(payload)
+		if type(payload) ~= "table" then
+			return
+		end
+		local phase = payload.Phase
+		if type(phase) ~= "string" then
+			phase = "Idle"
+		end
+		updateWavePill(phase, tostring(payload.Type or ""), payload.Countdown)
+	end)
 	Services.RemoteService.Event(Config.Remotes.RE_CaptureResult).OnClientEvent:Connect(showCapture)
 	Services.RemoteService.Event(Config.Remotes.RE_RanchUpdated).OnClientEvent:Connect(function(_payload)
 		refreshAll()

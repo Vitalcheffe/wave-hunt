@@ -4,9 +4,10 @@
 Checks every .lua file under src/:
   1. lexical block balance (function/if/for/while/do.. vs end/until, parens, braces, brackets)
   2. banned patterns (legacy scheduling, globals, raw getgenv...)
-  3. --!strict pragma present on module files
+  3. --!strict pragma present on the first non-empty line of every module file
   4. Config member sanity (duplicates, ids)
   5. default.project.json + aftman.toml validity
+  6. WARN (non-blocking): value-position and/or conditionals (x = c and a or b)
 Exits 1 on any failure. Same checker runs in CI (.github/workflows/ci.yml).
 """
 
@@ -24,6 +25,9 @@ BANNED = [
     (r"\bloadstring\s*\(", "loadstring"),
     (r"HttpService", "HttpService (not allowed in this game)"),
 ]
+
+# value-position and/or conditional (x = c and a or b) -> WARN only, see warn_if_expr
+IF_EXPR_RE = re.compile(r"=\s*[^\"=\n]*\band\b[^\"=\n]*\bor\b")
 
 def strip_strings_comments(src: str) -> str:
     """Replace string/char literals and comments with spaces (keeps newlines)."""
@@ -58,8 +62,7 @@ def strip_strings_comments(src: str) -> str:
             out.append(" " * (j - i))
             i = j
         elif src.startswith("[[", i):
-            j = src.find("]])" if False else "]]")
-            j = src.find("]])", i)
+            j = src.find("]]", i)
             j = n if j == -1 else j + 2
             out.append(" " * (j - i))
             i = j
@@ -118,14 +121,14 @@ def check_balance(path: Path, stripped: str) -> list:
         errors.append(f"{path.name}:{line}: unclosed '{kind}'")
     return errors
 
-def check_file(path: Path) -> list:
+def check_file(path: Path, raw: str, stripped: str) -> list:
     errors = []
-    raw = path.read_text(encoding="utf-8")
-    stripped = strip_strings_comments(raw)
-    # banned patterns
+    # --!strict pragma must be the first non-empty line of every module file
+    first_non_empty = next((ln for ln in raw.splitlines() if ln.strip()), "")
+    if first_non_empty.strip() != "--!strict":
+        errors.append(f"{path.name}: missing '--!strict' on first non-empty line")
+    # banned patterns (every pattern is checked; no silent skips)
     for pat, msg in BANNED:
-        if pat.startswith("(?<!") or "placeholder" in msg:
-            continue
         if re.search(pat, raw):
             errors.append(f"{path.name}: banned pattern: {msg}")
     if re.search(r"(?<![\w.])wait\s*\(", raw):
@@ -136,6 +139,24 @@ def check_file(path: Path) -> list:
         errors.append(f"{path.name}: banned pattern: legacy delay(")
     errors += check_balance(path, stripped)
     return errors
+
+def warn_if_expr(path: Path, stripped: str) -> list:
+    """Value-position and/or conditionals (x = c and a or b) -> WARN only.
+
+    Runs on the stripped source, so string literals and comments are already
+    blanked: string-heavy GUI lines cannot false-positive, and `--` comment
+    text never reaches the regex. Only lines whose actual code matches
+    `= ... and ... or ...` are reported; the heuristic is deliberately
+    conservative (a plain `=` followed by both `and` and `or`), so findings
+    are reported as WARN, not FAIL.
+    """
+    warns = []
+    for lineno, line in enumerate(stripped.splitlines(), 1):
+        if "--" in line:  # comment remnant: impossible after strip, kept for safety
+            continue
+        if IF_EXPR_RE.search(line):
+            warns.append(f"{path.name}:{lineno}: value-position and/or conditional")
+    return warns
 
 def check_config() -> list:
     errors = []
@@ -158,17 +179,25 @@ def check_config() -> list:
 
 def main() -> int:
     all_errors = []
+    all_warns = []
     lua_files = sorted(SRC.rglob("*.lua"))
     if not lua_files:
         print("checker: no lua files found")
         return 1
     for f in lua_files:
-        errs = check_file(f)
+        raw = f.read_text(encoding="utf-8")
+        stripped = strip_strings_comments(raw)
+        errs = check_file(f, raw, stripped)
         all_errors += errs
         status = "FAIL" if errs else "OK  "
         print(f"{status} {f.relative_to(ROOT)}")
+        all_warns += warn_if_expr(f, stripped)
     for e in check_config():
         all_errors.append("CONFIG " + e)
+    if all_warns:
+        print("\n--- warnings (non-blocking) ---")
+        for w in all_warns:
+            print("WARN " + w)
     if all_errors:
         print("\n--- errors ---")
         for e in all_errors:
