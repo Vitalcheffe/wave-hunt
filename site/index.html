@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WAVE HUNT — Chasse, dés et vague | Jeu Roblox</title>
+<meta name="description" content="WAVE HUNT : un jeu Roblox de chasse rythmé par une vague. Six biomes, 24 espèces originales, 8 armes à dés multiplicateurs — tirez loin, ramenez avant la vague, faites tourner le ranch.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232F6A46'/%3E%3Cpath d='M6 40c9-10 14 6 23-4s15 5 29-8v14H6z' fill='%23FFC72C'/%3E%3Cpath d='M6 46c10-8 15 4 24-3s14 4 28-6v13H6z' fill='%23DCEEFA'/%3E%3C/svg%3E">
+<style>
+:root{
+  --green:#2F6A46; --green-dark:#1F4E37; --green-deep:#173D2B;
+  --gold:#FFC72C; --gold-dark:#C9961E;
+  --danger:#C94A38;
+  --charcoal:#1C1F22; --charcoal-2:#26292D;
+  --ink:#22301F; --muted:#5C6B58;
+  --paper:#F7F3E7; --paper-2:#FFFDF6; --line:#E3DCC6;
+  --wave:#4082B9; --wave-2:#6FB3DF; --foam:#DCEEFA; --warn:#FFAA28;
+  --prairie:#6DA84F; --savane:#D8B26A; --jungle:#347842; --desert:#DEB887; --toundra:#DEECF2; --marais:#496256;
+  --r-commun:#BEC3C8; --r-rare:#5096FF; --r-epique:#B45ADC; --r-leg:#FFAA28;
+  --radius:14px;
+  --shadow:0 2px 0 rgba(31,78,55,.14), 0 12px 30px -18px rgba(31,78,55,.35);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--paper); color:var(--ink); line-height:1.6;
+  -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+}
+section{scroll-margin-top:76px}
+a{color:var(--green-dark)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
+.kicker{
+  display:inline-block;font-weight:800;font-size:.72rem;letter-spacing:.18em;
+  text-transform:uppercase;color:var(--gold-dark);
+}
+h1,h2,h3{font-weight:900;letter-spacing:-.015em;color:var(--green-dark);line-height:1.12}
+h2{font-size:clamp(1.6rem,3.4vw,2.3rem);margin:.3rem 0 .6rem;text-transform:uppercase}
+.lede{max-width:60ch;color:var(--muted);font-size:1.02rem}
+.sec-head{margin-bottom:1.6rem}
+.sec-num{
+  font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font-size:.85rem;color:var(--green);font-weight:700;
+}
+
+/* ---------- NAV ---------- */
+.nav{
+  position:sticky;top:0;z-index:50;background:rgba(247,243,231,.92);
+  backdrop-filter:blur(6px);border-bottom:1px solid var(--line);
+  transition:box-shadow .25s;
+}
+.nav.scrolled{box-shadow:0 6px 24px -12px rgba(23,61,43,.25)}
+.nav-in{display:flex;align-items:center;gap:1.1rem;height:64px}
+.brand{display:flex;align-items:center;gap:.55rem;text-decoration:none;font-weight:900}
+.brand .mark{width:30px;height:30px;border-radius:8px;background:var(--green);position:relative;flex:none;overflow:hidden}
+.brand .mark::before{content:"";position:absolute;left:2px;right:2px;top:15px;height:6px;border-radius:6px 6px 0 0;background:var(--gold)}
+.brand .mark::after{content:"";position:absolute;left:4px;right:4px;top:19px;height:7px;border-radius:5px;background:var(--foam)}
+.brand span{color:var(--green-dark);letter-spacing:.02em;font-size:1.02rem}
+.nav-links{display:flex;gap:.35rem;margin-left:auto;flex-wrap:wrap}
+.nav-links a{
+  text-decoration:none;color:var(--ink);font-weight:700;font-size:.86rem;
+  padding:.42rem .7rem;border-radius:8px;transition:background .18s,color .18s;
+}
+.nav-links a:hover{background:var(--green);color:#fff}
+.nav-cta{margin-left:.4rem}
+.nav-cta a{
+  text-decoration:none;background:var(--green);color:#fff;font-weight:800;font-size:.84rem;
+  padding:.5rem .95rem;border-radius:9px;box-shadow:0 2px 0 var(--green-dark);
+  transition:transform .15s,box-shadow .15s;display:inline-block;
+}
+.nav-cta a:hover{transform:translateY(-1px);box-shadow:0 4px 0 var(--green-dark)}
+.burger{display:none;margin-left:auto;background:none;border:2px solid var(--green-dark);border-radius:8px;
+  width:42px;height:38px;cursor:pointer;position:relative}
+.burger span{display:block;width:20px;height:2px;background:var(--green-dark);margin:4px auto;transition:.2s}
+@media(max-width:860px){
+  .burger{display:block}
+  .nav-links,.nav-cta{display:none;flex-direction:column;width:100%;padding:.6rem 0}
+  .nav-in{flex-wrap:wrap;height:auto;padding-top:.5rem;padding-bottom:.5rem;row-gap:.4rem}
+  .nav.open .nav-links,.nav.open .nav-cta{display:flex}
+  .nav-cta{margin:0}
+}
+
+/* ---------- HERO ---------- */
+.hero{position:relative;background:var(--paper);overflow:hidden;padding:5.2rem 0 8.5rem}
+.hero-badge{
+  display:inline-flex;align-items:center;gap:.5rem;background:var(--paper-2);
+  border:1px solid var(--line);border-radius:999px;padding:.35rem .9rem;
+  font-size:.78rem;font-weight:700;color:var(--muted);
+}
+.hero-badge b{color:var(--green-dark)}
+.hero h1{
+  font-size:clamp(2.7rem,7.4vw,4.9rem);margin:1.1rem 0 .4rem;text-transform:uppercase;
+}
+.hero h1 .accent{color:var(--gold);-webkit-text-stroke:2px var(--green-dark);letter-spacing:0}
+.tagline{font-size:clamp(1.05rem,2.3vw,1.35rem);font-weight:700;color:var(--green)}
+.sub{max-width:56ch;color:var(--muted);margin-top:.9rem;font-size:1rem}
+.cta-row{display:flex;gap:.85rem;flex-wrap:wrap;margin-top:1.9rem}
+.btn{
+  display:inline-flex;align-items:center;gap:.5rem;text-decoration:none;font-weight:800;
+  padding:.85rem 1.5rem;border-radius:12px;font-size:1rem;transition:transform .15s,box-shadow .15s,background .15s;
+}
+.btn-play{background:var(--green);color:#fff;box-shadow:0 4px 0 var(--green-deep)}
+.btn-play:hover{transform:translateY(-2px);box-shadow:0 6px 0 var(--green-deep)}
+.btn-ghost{border:2px solid var(--green-dark);color:var(--green-dark);background:transparent}
+.btn-ghost:hover{background:var(--green-dark);color:#fff;transform:translateY(-2px)}
+.hero-meta{display:flex;gap:1.4rem;flex-wrap:wrap;margin-top:2rem;font-size:.8rem;color:var(--muted)}
+.hero-meta b{color:var(--green-dark)}
+/* --- animated wave strip (pure CSS/SVG) --- */
+.waves{position:absolute;left:0;right:0;bottom:0;height:130px;pointer-events:none}
+.waves svg{
+  position:absolute;bottom:0;left:0;width:200%;height:100%;
+  animation:waveSlide linear infinite;
+}
+.waves svg.w1{animation-duration:11s}
+.waves svg.w2{animation-duration:19s;animation-direction:reverse;opacity:.65}
+.waves svg.w3{animation-duration:7s;opacity:.5}
+@keyframes waveSlide{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){
+  .waves svg{animation:none}
+  .dice3d,.wbar-strip{animation:none!important}
+}
+
+/* ---------- generic card grids ---------- */
+.grid{display:grid;gap:1rem}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:900px){.g4{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.g2,.g3,.g4{grid-template-columns:1fr}}
+.card{
+  background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);
+  padding:1.2rem 1.25rem;box-shadow:var(--shadow);
+}
+.card h3{font-size:1.05rem;margin-bottom:.4rem}
+.card p{font-size:.9rem;color:var(--muted)}
+
+/* ---------- BOUCLE ---------- */
+#boucle{padding:4.5rem 0;background:var(--paper-2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.step{position:relative;padding-top:1.55rem}
+.step .num{
+  position:absolute;top:-14px;left:1.25rem;background:var(--gold);color:var(--charcoal);
+  font-weight:900;font-size:.8rem;padding:.25rem .6rem;border-radius:7px;letter-spacing:.06em;
+  box-shadow:0 2px 0 var(--gold-dark);
+}
+.step h3{color:var(--green-dark)}
+.step .why{display:block;margin-top:.6rem;font-size:.78rem;font-weight:700;color:var(--gold-dark)}
+
+/* ---------- ZONES ---------- */
+#zones{padding:4.5rem 0}
+.zone-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}
+@media(max-width:900px){.zone-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.zone-grid{grid-template-columns:1fr}}
+.zone-card{background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.scene{position:relative;height:130px;overflow:hidden}
+.scene svg{width:100%;height:100%;display:block}
+.scene .chiprange{
+  position:absolute;top:10px;left:10px;background:rgba(28,31,34,.82);color:#fff;
+  font-size:.7rem;font-weight:800;padding:.25rem .55rem;border-radius:7px;letter-spacing:.04em;
+}
+.zone-body{padding:.95rem 1.1rem 1.1rem}
+.zone-body h3{display:flex;align-items:baseline;gap:.5rem;font-size:1.08rem}
+.zone-body h3 small{font-size:.72rem;color:var(--muted);font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.zone-body p{font-size:.86rem;color:var(--muted);margin-top:.35rem}
+.zone-stats{display:flex;gap:1rem;margin-top:.7rem;font-size:.76rem;color:var(--muted)}
+.zone-stats b{color:var(--green-dark)}
+/* les scènes sont des SVG inline (biomes chunky, aplats) */
+
+/* ---------- DÉS ---------- */
+#des{padding:4.5rem 0;background:var(--charcoal);color:var(--foam)}
+#des h2{color:#fff}
+#des .kicker{color:var(--gold)}
+#des .lede{color:#AEB8B4}
+.dice-layout{display:grid;grid-template-columns:250px 1fr;gap:2rem;align-items:center}
+@media(max-width:760px){.dice-layout{grid-template-columns:1fr}}
+.dice3d{
+  width:150px;height:150px;margin:0 auto;position:relative;
+  background:#FFFDF6;border:5px solid var(--gold);border-radius:22px;
+  display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+  padding:20px;gap:6px;
+  animation:diceFloat 3.4s ease-in-out infinite;
+  box-shadow:0 18px 40px -14px rgba(255,199,44,.45);
+}
+@keyframes diceFloat{0%,100%{transform:rotate(-6deg) translateY(0)}50%{transform:rotate(5deg) translateY(-9px)}}
+.pip{width:20px;height:20px;border-radius:50%;background:var(--charcoal);place-self:center}
+.pip.gold{background:var(--gold)}
+.face-row{display:grid;grid-template-columns:repeat(6,1fr);gap:.6rem}
+@media(max-width:760px){.face-row{grid-template-columns:repeat(3,1fr)}}
+.face-chip{
+  background:var(--charcoal-2);border:1px solid #3A3E43;border-radius:12px;
+  padding:.8rem .4rem;text-align:center;
+}
+.face-chip .f{font-size:1.5rem;font-weight:900;color:var(--gold)}
+.face-chip .w{font-size:.78rem;color:#AEB8B4;font-weight:700}
+.face-chip .b{display:block;height:5px;border-radius:3px;background:var(--gold);margin:.45rem auto 0;opacity:.9}
+.dice-notes{display:flex;gap:1rem;flex-wrap:wrap;margin-top:1.4rem}
+.dice-notes .note{
+  background:var(--charcoal-2);border:1px solid #3A3E43;border-radius:10px;
+  padding:.6rem .9rem;font-size:.82rem;color:#D7DDE0;
+}
+.dice-notes b{color:var(--gold)}
+
+/* ---------- VAGUE ---------- */
+#vague{padding:4.5rem 0}
+.wave-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}
+@media(max-width:820px){.wave-grid{grid-template-columns:1fr}}
+.wave-card{background:var(--paper-2);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.wbar{position:relative;height:64px;background:linear-gradient(#8CBEEF,#6FB3DF 55%,#4082B9);overflow:hidden}
+.wbar-strip{position:absolute;top:0;bottom:0;left:0;width:200%;animation:waveSlide 2.6s linear infinite;
+  background:repeating-linear-gradient(90deg,transparent 0 34px,rgba(220,238,250,.16) 34px 44px)}
+.wbar-foam{position:absolute;left:0;right:0;bottom:0;height:12px;background:var(--foam);opacity:.85}
+.wave-card .wbody{padding:1rem 1.15rem 1.15rem}
+.wave-card h3{display:flex;justify-content:space-between;align-items:center}
+.wave-card .wtype{font-size:.72rem;font-weight:800;color:#fff;background:var(--wave);padding:.2rem .55rem;border-radius:7px}
+.wave-card.rapide .wtype{background:var(--danger)}
+.wave-card.mega .wtype{background:var(--green-dark)}
+.wspecs{display:grid;grid-template-columns:1fr 1fr;gap:.4rem .9rem;margin-top:.6rem;font-size:.82rem}
+.wspecs div b{display:block;font-size:1rem;color:var(--green-dark)}
+.wspecs .lbl{color:var(--muted);font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;font-weight:800}
+.wave-foot{margin-top:1.2rem;display:flex;flex-wrap:wrap;gap:.7rem}
+.pill{background:var(--paper-2);border:1px solid var(--line);border-radius:999px;padding:.4rem .8rem;font-size:.78rem;font-weight:700;color:var(--muted)}
+.pill b{color:var(--green-dark)}
+
+/* ---------- ESPÈCES ---------- */
+#especes{padding:4.5rem 0;background:var(--paper-2);border-top:1px solid var(--line)}
+.rarity-legend{display:flex;gap:1.2rem;flex-wrap:wrap;margin-top:.8rem;font-size:.78rem;font-weight:700;color:var(--muted)}
+.rarity-legend span{display:inline-flex;align-items:center;gap:.4rem}
+.rarity-legend i{width:12px;height:12px;border-radius:4px;display:inline-block}
+.sp-group{margin-bottom:1.7rem}
+.sp-group-head{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;margin-bottom:.7rem}
+.sp-group-head .dot{width:14px;height:14px;border-radius:4px;flex:none}
+.sp-group-head h3{font-size:1.02rem}
+.sp-group-head .thr{font-size:.72rem;font-weight:800;color:var(--muted);background:var(--paper);border:1px solid var(--line);padding:.18rem .55rem;border-radius:7px}
+.sp-row{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem}
+@media(max-width:900px){.sp-row{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:540px){.sp-row{grid-template-columns:1fr}}
+.sp{
+  background:var(--paper-2);border:1px solid var(--line);border-left-width:5px;
+  border-radius:10px;padding:.55rem .75rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;
+  box-shadow:0 1px 0 rgba(31,78,55,.08);
+}
+.sp .nm{font-weight:800;font-size:.88rem;color:var(--ink)}
+.sp .r{display:block;font-size:.66rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em}
+.sp .val{font-weight:900;font-size:.9rem;color:var(--green-dark);white-space:nowrap}
+.sp.commun{border-left-color:var(--r-commun)} .sp.commun .r{color:#7A8188}
+.sp.rare{border-left-color:var(--r-rare)} .sp.rare .r{color:var(--r-rare)}
+.sp.epique{border-left-color:var(--r-epique)} .sp.epique .r{color:var(--r-epique)}
+.sp.legendaire{border-left-color:var(--r-leg)} .sp.legendaire .r{color:#B97708}
+
+/* ---------- ROADMAP + STATS ---------- */
+#roadmap{padding:4.5rem 0}
+.road-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+@media(max-width:900px){.road-grid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:540px){.road-grid{grid-template-columns:1fr}}
+.road{position:relative;padding-top:1.4rem}
+.road .soon{
+  position:absolute;top:-12px;left:1.2rem;background:var(--danger);color:#fff;font-weight:900;
+  font-size:.68rem;padding:.2rem .55rem;border-radius:6px;letter-spacing:.12em;text-transform:uppercase;
+  box-shadow:0 2px 0 #8F3324;
+}
+.road h3{font-size:.98rem}
+.stats-band{
+  margin-top:3.2rem;background:var(--green-dark);border-radius:18px;color:#fff;
+  display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden;
+  box-shadow:0 6px 0 var(--green-deep);
+}
+.stat{padding:1.5rem .6rem;text-align:center;position:relative}
+.stat+.stat::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:rgba(255,255,255,.18)}
+.stat .n{font-size:clamp(1.9rem,4.5vw,2.7rem);font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}
+.stat .l{font-size:.74rem;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#CFE3D6;margin-top:.15rem}
+@media(max-width:640px){.stats-band{grid-template-columns:repeat(2,1fr)}.stat+.stat::before{display:none}}
+
+/* ---------- FOOTER ---------- */
+footer{background:var(--charcoal);color:#B9C0C4;padding:3rem 0 2rem;margin-top:0}
+.foot-grid{display:flex;justify-content:space-between;gap:1.5rem;flex-wrap:wrap;align-items:flex-start}
+footer h4{color:#fff;font-size:.9rem;margin-bottom:.5rem;text-transform:uppercase;letter-spacing:.08em}
+footer a{color:var(--gold);text-decoration:none;font-weight:700}
+footer a:hover{text-decoration:underline}
+.foot-links{display:flex;flex-direction:column;gap:.35rem;font-size:.9rem}
+.vercel-pill{display:inline-flex;align-items:center;gap:.45rem;border:1px solid #3A3E43;border-radius:999px;padding:.35rem .8rem;font-size:.8rem;font-weight:700}
+.vercel-pill .tri-v{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid #fff}
+.foot-bottom{border-top:1px solid #3A3E43;margin-top:2rem;padding-top:1.2rem;font-size:.8rem;color:#8B9297;display:flex;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+</style>
+</head>
+<body>
+
+<!-- ================= NAV ================= -->
+<nav class="nav" id="nav" aria-label="Navigation principale">
+  <div class="wrap nav-in">
+    <a class="brand" href="#" aria-label="WAVE HUNT — accueil">
+      <span class="mark" aria-hidden="true"></span><span>WAVE&nbsp;HUNT</span>
+    </a>
+    <div class="nav-links">
+      <a href="#boucle">La boucle</a>
+      <a href="#zones">Les 6 zones</a>
+      <a href="#des">Les dés</a>
+      <a href="#vague">La vague</a>
+      <a href="#especes">Les 24 espèces</a>
+      <a href="#roadmap">Roadmap</a>
+    </div>
+    <div class="nav-cta"><a href="https://www.roblox.com/" target="_blank" rel="noopener">Jouer sur Roblox</a></div>
+    <button class="burger" id="burger" aria-label="Ouvrir le menu" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+  </div>
+</nav>
+
+<!-- ================= HERO ================= -->
+<header class="hero">
+  <div class="wrap">
+    <span class="hero-badge">Roblox · sniper-tycoon · <b>8 ranchs par serveur</b></span>
+    <h1>WAVE <span class="accent">HUNT</span></h1>
+    <p class="tagline">Tirez loin. Roulez les dés. Rentrez avant la vague.</p>
+    <p class="sub">
+      Un couloir de six biomes, 24 espèces originales du Coq Eclair (60&nbsp;$) au Kraken
+      Emeraude (50&nbsp;Md&nbsp;$), et huit armes qui roulent des dés multiplicateurs.
+      La portée se gagne tir par tir, la chance s'affiche en faces qui défilent,
+      et un mur d'eau balaie le couloir toutes les 75 à 125 secondes.
+    </p>
+    <div class="cta-row">
+      <a class="btn btn-play" href="https://www.roblox.com/" target="_blank" rel="noopener">Jouer sur Roblox ↗</a>
+      <a class="btn btn-ghost" href="https://github.com/Vitalcheffe/wave-hunt" target="_blank" rel="noopener">Voir le GitHub ↗</a>
+    </div>
+    <div class="hero-meta">
+      <span><b>6</b> zones de Prairie au Marais</span>
+      <span><b>8</b> armes · 1 à 4 dés</span>
+      <span><b>24</b> espèces originales</span>
+      <span><b>100&nbsp;%</b> procédural — zéro asset importé</span>
+    </div>
+  </div>
+  <div class="waves" aria-hidden="true">
+    <svg class="w3" viewBox="0 0 2400 120" preserveAspectRatio="none"><path fill="#8FC6E4" d="M0,70 C100,110 200,30 300,70 C400,110 500,30 600,70 C700,110 800,30 900,70 C1000,110 1100,30 1200,70 C1300,110 1400,30 1500,70 C1600,110 1700,30 1800,70 C1900,110 2000,30 2100,70 C2200,110 2300,30 2400,70 L2400,120 L0,120 Z"/></svg>
+    <svg class="w2" viewBox="0 0 2400 120" preserveAspectRatio="none"><path fill="#6FB3DF" d="M0,80 C100,115 200,45 300,80 C400,115 500,45 600,80 C700,115 800,45 900,80 C1000,115 1100,45 1200,80 C1300,115 1400,45 1500,80 C1600,115 1700,45 1800,80 C1900,115 2000,45 2100,80 C2200,115 2300,45 2400,80 L2400,120 L0,120 Z"/></svg>
+    <svg class="w1" viewBox="0 0 2400 120" preserveAspectRatio="none"><path fill="#4082B9" stroke="#DCEEFA" stroke-width="5" d="M0,58 C100,100 200,20 300,58 C400,100 500,20 600,58 C700,100 800,20 900,58 C1000,100 1100,20 1200,58 C1300,100 1400,20 1500,58 C1600,100 1700,20 1800,58 C1900,100 2000,20 2100,58 C2200,100 2300,20 2400,58 L2400,120 L0,120 Z"/></svg>
+  </div>
+</header>
+
+<main>
+
+<!-- ================= BOUCLE DE JEU ================= -->
+<section id="boucle">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">La boucle de jeu</span>
+      <h2>Quatre gestes, une seule horloge</h2>
+      <p class="lede">Chaque vague à vague (75-125&nbsp;s) découpe une micro-session : entraîner, chasser,
+      porter, livrer. Le confort du ranch et le risque de la chasse sont le même geste.</p>
+    </div>
+    <div class="grid g4">
+      <div class="card step">
+        <span class="num">01</span>
+        <h3>Tire de loin</h3>
+        <p>La portée est la monnaie de progression&nbsp;: 80 studs au départ, +1 par animal
+        touché, jusqu'à +32 par tir de mannequin. Les zones s'ouvrent à 200, 800, 3&nbsp;000,
+        10&nbsp;000 puis 30&nbsp;000 studs — à force de tirs, pas de menus.</p>
+        <span class="why">Aucun menu ne remplace le geste.</span>
+      </div>
+      <div class="card step">
+        <span class="num">02</span>
+        <h3>Dés de chance</h3>
+        <p>Chaque arme roule 1 à 4 dés. Leur produit est la LUCK du tir, qui relance
+        indépendamment la taille (×1 → ×16) et le matériau (×1 → ×50) de la prise.
+        Jackpot théorique&nbsp;: 4 faces ×50 = LUCK ×6&nbsp;250&nbsp;000.</p>
+        <span class="why">La machine à sous est l'arme elle-même.</span>
+      </div>
+      <div class="card step">
+        <span class="num">03</span>
+        <h3>Ramène avant la vague</h3>
+        <p>Vous portez votre prise à ×0,65 de vitesse. Klaxon&nbsp;: 10 secondes avant
+        l'impact. Le refuge le plus proche est creusé tous les 100 studs — sinon le front
+        arrache la prise, ramassable par tous pendant 15&nbsp;s.</p>
+        <span class="why">La fuite est un mini-jeu de placement.</span>
+      </div>
+      <div class="card step">
+        <span class="num">04</span>
+        <h3>Ranch &amp; revenus</h3>
+        <p>L'animal livré rapporte valeur&nbsp;/&nbsp;60 par seconde, tant qu'il est parqué.
+        Les Épiques dégagent +10&nbsp;% d'aura de ranch, les Légendaires +25&nbsp;%. Clôture,
+        tapis, base… puis la renaissance&nbsp;: ×2 revenu permanent.</p>
+        <span class="why">Le parc est la banque, l'animal vivant est le tribut.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ZONES ================= -->
+<section id="zones">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Le couloir</span>
+      <h2>Six zones, six biomes</h2>
+      <p class="lede">200 studs par zone, seuils de portée croissants. Chaque franchissement
+      est un saut de puissance net&nbsp;: le Commun d'une zone vaut plus que le Légendaire de la
+      précédente. Quatre espèces par zone, une par palier de rareté.</p>
+    </div>
+    <div class="zone-grid">
+
+      <div class="zone-card">
+        <div class="scene prairie" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#8CBEEF"/>
+            <circle cx="270" cy="30" r="17" fill="#FFD166"/>
+            <ellipse cx="70" cy="102" rx="110" ry="26" fill="#79B45B"/>
+            <ellipse cx="250" cy="108" rx="110" ry="26" fill="#74AE56"/>
+            <rect y="86" width="320" height="44" fill="#6DA84F"/>
+            <rect y="86" width="320" height="4" fill="#5C9343"/>
+            <rect x="31" y="70" width="7" height="18" rx="2" fill="#8B5A2B"/>
+            <path d="M18,74 L51,74 L34,44 Z" fill="#3E7C34"/>
+            <path d="M24,60 L45,60 L34,40 Z" fill="#4C8F3F"/>
+            <rect x="95" y="74" width="6" height="16" rx="2" fill="#8B5A2B"/>
+            <path d="M84,78 L112,78 L98,52 Z" fill="#4C8F3F"/>
+            <rect x="176" y="76" width="6" height="14" rx="2" fill="#8B5A2B"/>
+            <path d="M164,80 L194,80 L179,58 Z" fill="#3E7C34"/>
+          </svg>
+          <span class="chiprange">Portée 0</span>
+        </div>
+        <div class="zone-body">
+          <h3>Prairie <small>Zone 1</small></h3>
+          <p>L'herbe haute du départ&nbsp;: Coq Eclair, Lapin Sprint, et le Taureau Titan
+          pour le premier enclos sérieux.</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>1,5K&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+      <div class="zone-card">
+        <div class="scene savane" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#BED2EB"/>
+            <circle cx="268" cy="26" r="20" fill="#FF9F0A"/>
+            <ellipse cx="160" cy="104" rx="180" ry="22" fill="#E0BC78"/>
+            <rect y="88" width="320" height="42" fill="#D8B26A"/>
+            <rect y="88" width="320" height="4" fill="#C4A05F"/>
+            <rect x="88" y="62" width="8" height="30" rx="3" fill="#8B5A2B" transform="rotate(6 92 77)"/>
+            <rect x="60" y="54" width="64" height="4" rx="2" fill="#8B5A2B" transform="rotate(-10 92 56)"/>
+            <ellipse cx="92" cy="54" rx="38" ry="10" fill="#356E2E"/>
+            <ellipse cx="106" cy="48" rx="22" ry="7" fill="#4C8F3F"/>
+            <rect x="236" y="68" width="7" height="24" rx="3" fill="#8B5A2B" transform="rotate(-6 239 80)"/>
+            <ellipse cx="238" cy="62" rx="28" ry="8" fill="#356E2E"/>
+            <ellipse cx="248" cy="57" rx="16" ry="5.5" fill="#4C8F3F"/>
+            <rect x="36" y="74" width="5" height="18" rx="2" fill="#8B5A2B" transform="rotate(4 38 83)"/>
+            <ellipse cx="38" cy="70" rx="18" ry="5" fill="#356E2E"/>
+            <path d="M30,124 l6,-9 l6,9 z" fill="#B98F52"/><path d="M170,126 l5,-8 l5,8 z" fill="#B98F52"/>
+            <path d="M290,122 l6,-9 l6,9 z" fill="#B98F52"/>
+          </svg>
+          <span class="chiprange">Portée 200</span>
+        </div>
+        <div class="zone-body">
+          <h3>Savane <small>Zone 2</small></h3>
+          <p>Ambrée et ouverte&nbsp;: Zebre Fulgurant, Girafe Sismique, Rhinoceros Blinde
+          et le Lion Souverain (50&nbsp;K&nbsp;$).</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>50K&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+      <div class="zone-card">
+        <div class="scene jungle" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#78AA96"/>
+            <ellipse cx="30" cy="72" rx="80" ry="40" fill="#2A6B48"/>
+            <ellipse cx="150" cy="62" rx="100" ry="44" fill="#23613F"/>
+            <ellipse cx="290" cy="78" rx="80" ry="40" fill="#1B5236"/>
+            <rect x="206" width="4" height="40" fill="#2C6A3F"/>
+            <rect x="213" width="3" height="26" fill="#3E7C34"/>
+            <rect x="34" width="3" height="24" fill="#2C6A3F"/>
+            <path d="M92,86 q22,-30 44,-2 q-24,10 -44,2 z" fill="#2F7A52"/>
+            <path d="M118,78 q18,-24 38,-2 q-20,8 -38,2 z" fill="#256B45"/>
+            <ellipse cx="54" cy="66" rx="11" ry="8" fill="#2B2E33"/>
+            <path d="M63,64 l15,4 l-15,4.5 z" fill="#FF6A13"/>
+            <circle cx="50" cy="62.5" r="1.8" fill="#fff"/>
+            <path d="M140,70 q26,-16 44,4 q-26,10 -44,-4 z" fill="#4FA26B"/>
+            <rect y="92" width="320" height="38" fill="#347842"/>
+            <rect y="92" width="320" height="4" fill="#2B6436"/>
+            <ellipse cx="30" cy="122" rx="26" ry="6" fill="#3E8553"/>
+            <ellipse cx="280" cy="120" rx="30" ry="7" fill="#3E8553"/>
+          </svg>
+          <span class="chiprange">Portée 800</span>
+        </div>
+        <div class="zone-body">
+          <h3>Jungle <small>Zone 3</small></h3>
+          <p>Vert profond&nbsp;: Toucan Plasma, Panthere Ombre, Gorille Broyeur et
+          l'Anaconda Royal (1,5&nbsp;M&nbsp;$).</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>1,5M&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+      <div class="zone-card">
+        <div class="scene desert" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#AFC8E6"/>
+            <circle cx="266" cy="24" r="20" fill="#FFB25C"/>
+            <ellipse cx="60" cy="106" rx="90" ry="24" fill="#EAC98F"/>
+            <ellipse cx="200" cy="110" rx="110" ry="26" fill="#E2BB7E"/>
+            <rect y="90" width="320" height="40" fill="#DEB887"/>
+            <rect y="90" width="320" height="4" fill="#CBA26B"/>
+            <rect x="238" y="58" width="16" height="46" rx="8" fill="#2F6A46"/>
+            <rect x="216" y="70" width="10" height="22" rx="5" fill="#2F6A46"/>
+            <rect x="222" y="84" width="14" height="8" rx="4" fill="#2F6A46"/>
+            <rect x="264" y="76" width="9" height="26" rx="4.5" fill="#2F6A46"/>
+            <rect x="270" y="88" width="12" height="7" rx="3.5" fill="#2F6A46"/>
+            <rect x="286" y="80" width="8" height="22" rx="4" fill="#35754F"/>
+          </svg>
+          <span class="chiprange">Portée 3 000</span>
+        </div>
+        <div class="zone-body">
+          <h3>Desert <small>Zone 4</small></h3>
+          <p>Dunes brûlées&nbsp;: Fennec Mirage, Vautour Tempete, Scorpion Cuirasse
+          et le Cobra Pharaon (50&nbsp;M&nbsp;$).</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>50M&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+      <div class="zone-card">
+        <div class="scene toundra" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#A0C3EB"/>
+            <circle cx="52" cy="22" r="2.6" fill="#fff" opacity=".9"/><circle cx="120" cy="12" r="2.4" fill="#fff" opacity=".9"/>
+            <circle cx="204" cy="26" r="2.6" fill="#fff" opacity=".9"/><circle cx="272" cy="14" r="2.4" fill="#fff" opacity=".9"/>
+            <polygon points="10,90 44,36 78,90" fill="#fff"/>
+            <polygon points="10,90 44,36 44,90" fill="#DFEBF3"/>
+            <polygon points="60,90 88,52 116,90" fill="#E9F3F9"/>
+            <polygon points="60,90 88,52 88,90" fill="#D3E2EC"/>
+            <polygon points="120,90 154,30 188,90" fill="#fff"/>
+            <polygon points="120,90 154,30 154,90" fill="#DFEBF3"/>
+            <ellipse cx="248" cy="106" rx="48" ry="10" fill="#BCD9E8"/>
+            <rect y="90" width="320" height="40" fill="#DEECF2"/>
+            <rect y="90" width="320" height="4" fill="#C9DAE4"/>
+            <ellipse cx="252" cy="102" rx="46" ry="8" fill="#BCD9E8"/>
+          </svg>
+          <span class="chiprange">Portée 10 000</span>
+        </div>
+        <div class="zone-body">
+          <h3>Toundra <small>Zone 5</small></h3>
+          <p>Glace et silence&nbsp;: Harfang Glacial, Loup Arctique, Mammouth Ancien
+          et le Yeti Ecarlate (1,5&nbsp;Md&nbsp;$).</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>1,5B&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+      <div class="zone-card">
+        <div class="scene marais" aria-hidden="true">
+          <svg viewBox="0 0 320 130" preserveAspectRatio="xMidYMid slice">
+            <rect width="320" height="130" fill="#698C7D"/>
+            <circle cx="270" cy="26" r="13" fill="#CDE0D2" opacity=".55"/>
+            <rect y="54" width="320" height="10" fill="#DEEEFA" opacity=".26"/>
+            <rect y="72" width="320" height="10" fill="#DEEEFA" opacity=".16"/>
+            <rect x="26" y="60" width="4" height="36" rx="2" fill="#2E4A33"/>
+            <rect x="36" y="70" width="4" height="26" rx="2" fill="#2E4A33"/>
+            <rect x="288" y="56" width="4" height="40" rx="2" fill="#2E4A33"/>
+            <rect x="278" y="68" width="4" height="28" rx="2" fill="#2E4A33"/>
+            <rect x="62" y="88" width="56" height="13" rx="6.5" fill="#6E5334"/>
+            <circle cx="118" cy="94.5" r="6.5" fill="#7E5F3D"/>
+            <rect y="92" width="320" height="38" fill="#496256"/>
+            <rect y="92" width="320" height="4" fill="#3B5148"/>
+            <rect y="108" width="320" height="16" fill="#5A8272"/>
+            <path d="M40,116 h30 M120,120 h22 M210,116 h26" stroke="#7FA38C" stroke-width="2" fill="none"/>
+            <ellipse cx="160" cy="106" rx="16" ry="6" fill="#5F8F5A"/>
+            <ellipse cx="206" cy="110" rx="12" ry="5" fill="#567F51"/>
+            <ellipse cx="106" cy="108" rx="10" ry="4" fill="#567F51"/>
+            <ellipse cx="246" cy="84" rx="9" ry="6" fill="#F2F4F2"/>
+            <rect x="248" y="70" width="3.5" height="16" rx="1.7" fill="#F2F4F2"/>
+            <path d="M250,70 l11,3 l-11,2.5 z" fill="#D9A13B"/>
+          </svg>
+          <span class="chiprange">Portée 30 000</span>
+        </div>
+        <div class="zone-body">
+          <h3>Marais <small>Zone 6</small></h3>
+          <p>Émeraude sourde, la fin du couloir&nbsp;: Croc Abyssal, Heron Spectral,
+          Tortue Millenaire et le Kraken Emeraude (50&nbsp;Md&nbsp;$).</p>
+          <div class="zone-stats"><span><b>4</b> espèces</span><span>max <b>50B&nbsp;$</b></span></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</section>
+
+<!-- ================= DÉS ================= -->
+<section id="des">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Le moteur de chance</span>
+      <h2>Les dés de l'arme</h2>
+      <p class="lede">Un dé roule une face pondérée&nbsp;; les faces de tous les dés se multiplient
+      en LUCK, qui relance chaque palier de taille et de matériau&nbsp;:
+      <code style="color:#D7DDE0">chance&nbsp;=&nbsp;1&nbsp;−&nbsp;(1&nbsp;−&nbsp;p)<sup>luck</sup></code>.</p>
+    </div>
+    <div class="dice-layout">
+      <div>
+        <div class="dice3d" aria-hidden="true">
+          <span></span><span class="pip gold"></span><span></span>
+          <span class="pip"></span><span class="pip gold"></span><span class="pip"></span>
+          <span></span><span class="pip gold"></span><span></span>
+        </div>
+      </div>
+      <div>
+        <div class="face-row">
+          <div class="face-chip"><div class="f">×1</div><div class="w">40&nbsp;%</div><span class="b" style="width:100%"></span></div>
+          <div class="face-chip"><div class="f">×2</div><div class="w">25&nbsp;%</div><span class="b" style="width:62%"></span></div>
+          <div class="face-chip"><div class="f">×5</div><div class="w">18&nbsp;%</div><span class="b" style="width:45%"></span></div>
+          <div class="face-chip"><div class="f">×10</div><div class="w">10&nbsp;%</div><span class="b" style="width:25%"></span></div>
+          <div class="face-chip"><div class="f">×25</div><div class="w">5&nbsp;%</div><span class="b" style="width:13%"></span></div>
+          <div class="face-chip"><div class="f">×50</div><div class="w">2&nbsp;%</div><span class="b" style="width:5%"></span></div>
+        </div>
+        <div class="dice-notes">
+          <span class="note">Espérance&nbsp;: <b>×5,05 par dé</b> — chaque arme multiplie sa puissance.</span>
+          <span class="note">Jackpot 4 dés&nbsp;: <b>×6&nbsp;250&nbsp;000</b> (1 tir sur 6,25&nbsp;M).</span>
+          <span class="note">Taille <b>×1 → ×16</b> · Matériau <b>×1 → ×50</b> — cumul extrême ×800.</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= VAGUE ================= -->
+<section id="vague">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Le métronome</span>
+      <h2>La vague</h2>
+      <p class="lede">Toutes les 75 à 125 secondes, un front de 12 studs balaie le couloir.
+      Klaxon et bandeau 10&nbsp;s avant l'impact. Porteur touché&nbsp;: la prise tombe et devient
+      ramassable par tous. Réfugié&nbsp;: prime si vous portiez.</p>
+    </div>
+    <div class="wave-grid">
+      <div class="wave-card">
+        <div class="wbar" aria-hidden="true"><span class="wbar-strip"></span><span class="wbar-foam"></span></div>
+        <div class="wbody">
+          <h3>Prime <span class="wtype">55&nbsp;%</span></h3>
+          <div class="wspecs">
+            <div><span class="lbl">Vitesse</span><b>55 studs/s</b></div>
+            <div><span class="lbl">Portée</span><b>Zones 1-3</b></div>
+            <div><span class="lbl">Récompense</span><b>—</b></div>
+            <div><span class="lbl">Rôle</span><b>Le rythme quotidien</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="wave-card rapide">
+        <div class="wbar" aria-hidden="true"><span class="wbar-strip" style="animation-duration:1.4s"></span><span class="wbar-foam"></span></div>
+        <div class="wbody">
+          <h3>Rapide <span class="wtype">30&nbsp;%</span></h3>
+          <div class="wspecs">
+            <div><span class="lbl">Vitesse</span><b>95 studs/s</b></div>
+            <div><span class="lbl">Portée</span><b>Zones 1-4</b></div>
+            <div><span class="lbl">Récompense</span><b>250&nbsp;$</b></div>
+            <div><span class="lbl">Rôle</span><b>Le sprint punitif</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="wave-card mega">
+        <div class="wbar" aria-hidden="true"><span class="wbar-strip" style="animation-duration:.9s"></span><span class="wbar-foam"></span></div>
+        <div class="wbody">
+          <h3>Mega <span class="wtype">15&nbsp;%</span></h3>
+          <div class="wspecs">
+            <div><span class="lbl">Vitesse</span><b>75 studs/s</b></div>
+            <div><span class="lbl">Portée</span><b>Tout le couloir</b></div>
+            <div><span class="lbl">Récompense</span><b>1&nbsp;000&nbsp;$</b></div>
+            <div><span class="lbl">Rôle</span><b>L'événement du serveur</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="wave-foot">
+      <span class="pill">Intervalle <b>75-125&nbsp;s</b></span>
+      <span class="pill">Avertissement <b>10&nbsp;s</b> (klaxon + bandeau)</span>
+      <span class="pill">Refuges tous les <b>100&nbsp;studs</b></span>
+      <span class="pill">Prise lâchée&nbsp;: ramassable <b>15&nbsp;s</b> par tous</span>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ESPÈCES ================= -->
+<section id="especes">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Le bestiaire</span>
+      <h2>24 espèces originales</h2>
+      <p class="lede">Une espèce par palier de rareté et par zone. Valeur de base affichée
+      comme dans le jeu — les dés la multiplient ensuite de ×1 à ×800.</p>
+      <div class="rarity-legend" aria-label="Légende des raretés">
+        <span><i style="background:var(--r-commun)"></i>Commun</span>
+        <span><i style="background:var(--r-rare)"></i>Rare</span>
+        <span><i style="background:var(--r-epique)"></i>Épique</span>
+        <span><i style="background:var(--r-leg)"></i>Légendaire</span>
+      </div>
+    </div>
+
+    <div class="sp-group">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--prairie)"></span>
+        <h3>Zone 1 — Prairie</h3><span class="thr">Portée 0</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Coq Eclair</span></span><span class="val">60&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Lapin Sprint</span></span><span class="val">240&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Vache Blindee</span></span><span class="val">600&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Taureau Titan</span></span><span class="val">1,5K&nbsp;$</span></div>
+      </div>
+    </div>
+
+    <div class="sp-group">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--savane)"></span>
+        <h3>Zone 2 — Savane</h3><span class="thr">Portée 200</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Zebre Fulgurant</span></span><span class="val">2K&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Girafe Sismique</span></span><span class="val">8K&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Rhinoceros Blinde</span></span><span class="val">20K&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Lion Souverain</span></span><span class="val">50K&nbsp;$</span></div>
+      </div>
+    </div>
+
+    <div class="sp-group">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--jungle)"></span>
+        <h3>Zone 3 — Jungle</h3><span class="thr">Portée 800</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Toucan Plasma</span></span><span class="val">60K&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Panthere Ombre</span></span><span class="val">240K&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Gorille Broyeur</span></span><span class="val">600K&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Anaconda Royal</span></span><span class="val">1,5M&nbsp;$</span></div>
+      </div>
+    </div>
+
+    <div class="sp-group">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--desert)"></span>
+        <h3>Zone 4 — Desert</h3><span class="thr">Portée 3 000</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Fennec Mirage</span></span><span class="val">2M&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Vautour Tempete</span></span><span class="val">8M&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Scorpion Cuirasse</span></span><span class="val">20M&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Cobra Pharaon</span></span><span class="val">50M&nbsp;$</span></div>
+      </div>
+    </div>
+
+    <div class="sp-group">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--toundra)"></span>
+        <h3>Zone 5 — Toundra</h3><span class="thr">Portée 10 000</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Harfang Glacial</span></span><span class="val">60M&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Loup Arctique</span></span><span class="val">240M&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Mammouth Ancien</span></span><span class="val">600M&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Yeti Ecarlate</span></span><span class="val">1,5B&nbsp;$</span></div>
+      </div>
+    </div>
+
+    <div class="sp-group" style="margin-bottom:0">
+      <div class="sp-group-head">
+        <span class="dot" style="background:var(--marais)"></span>
+        <h3>Zone 6 — Marais</h3><span class="thr">Portée 30 000</span>
+      </div>
+      <div class="sp-row">
+        <div class="sp commun"><span><span class="r">Commun</span><span class="nm">Croc Abyssal</span></span><span class="val">2B&nbsp;$</span></div>
+        <div class="sp rare"><span><span class="r">Rare</span><span class="nm">Heron Spectral</span></span><span class="val">8B&nbsp;$</span></div>
+        <div class="sp epique"><span><span class="r">Épique</span><span class="nm">Tortue Millenaire</span></span><span class="val">20B&nbsp;$</span></div>
+        <div class="sp legendaire"><span><span class="r">Légendaire</span><span class="nm">Kraken Emeraude</span></span><span class="val">50B&nbsp;$</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ROADMAP + STATS ================= -->
+<section id="roadmap">
+  <div class="wrap">
+    <div class="sec-head">
+      <span class="kicker">Après le lancement</span>
+      <h2>Roadmap</h2>
+      <p class="lede">Le socle est complet et jouable. Ce qui vient ensuite, sans date promise&nbsp;:</p>
+    </div>
+    <div class="road-grid">
+      <div class="card road"><span class="soon">Bientôt</span>
+        <h3>Badges &amp; succès</h3>
+        <p>Badges de progression et de prouesse (première renaissance, survie Mega porteur, enclos plein de Légendaires).</p>
+      </div>
+      <div class="card road"><span class="soon">Bientôt</span>
+        <h3>Codes hebdo</h3>
+        <p>Codes à durée limitée échangeables contre cash, potion de chance ou coffre bonus — annoncés sur GitHub.</p>
+      </div>
+      <div class="card road"><span class="soon">Bientôt</span>
+        <h3>Événements saisonniers</h3>
+        <p>Variantes de palettes des six biomes et Mega à récompense majorée, sans toucher aux valeurs du bestiaire.</p>
+      </div>
+      <div class="card road"><span class="soon">Bientôt</span>
+        <h3>Avantages VIP</h3>
+        <p>Gamepasses déjà câblés dans la config&nbsp;: DoubleCash, LuckyCharm (×1,5 LUCK), VIP (×1,5 revenu), SpeedBoost.</p>
+      </div>
+    </div>
+
+    <div class="stats-band" role="list" aria-label="Chiffres clés du jeu">
+      <div class="stat" role="listitem"><div class="n" data-count="24">0</div><div class="l">espèces</div></div>
+      <div class="stat" role="listitem"><div class="n" data-count="8">0</div><div class="l">armes</div></div>
+      <div class="stat" role="listitem"><div class="n" data-count="6">0</div><div class="l">zones</div></div>
+      <div class="stat" role="listitem"><div class="n" data-count="10">0</div><div class="l">niveaux de tapis</div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ================= FOOTER ================= -->
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div>
+        <h4>WAVE HUNT</h4>
+        <p style="max-width:34ch;font-size:.88rem">Sniper-tycoon rythmé par une vague.
+        Tout le projet est open&nbsp;: code, config de l'économie et audit d'équilibrage
+        (<code style="color:#8B9297">docs/BALANCE.md</code>).</p>
+      </div>
+      <div>
+        <h4>Projet</h4>
+        <div class="foot-links">
+          <a href="https://github.com/Vitalcheffe/wave-hunt" target="_blank" rel="noopener">Code source (GitHub) ↗</a>
+          <a href="https://www.roblox.com/" target="_blank" rel="noopener">Jouer sur Roblox ↗</a>
+        </div>
+      </div>
+      <div>
+        <h4>Hébergement</h4>
+        <span class="vercel-pill"><span class="tri-v" aria-hidden="true"></span>Propulsé par Vercel</span>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>© Vitalcheffe 2026 — WAVE HUNT. Tous droits réservés.</span>
+      <span>Page statique — aucune donnée collectée.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  /* --- menu mobile --- */
+  var nav = document.getElementById("nav");
+  var burger = document.getElementById("burger");
+  burger.addEventListener("click", function () {
+    var open = nav.classList.toggle("open");
+    burger.setAttribute("aria-expanded", open ? "true" : "false");
+    burger.setAttribute("aria-label", open ? "Fermer le menu" : "Ouvrir le menu");
+  });
+  nav.addEventListener("click", function (e) {
+    if (e.target.closest("a") && window.innerWidth <= 860) nav.classList.remove("open");
+  });
+  /* --- ombre de la nav au scroll --- */
+  var onScroll = function () {
+    nav.classList.toggle("scrolled", window.scrollY > 8);
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  /* --- compteur animé des stats --- */
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var counters = document.querySelectorAll(".stat .n");
+  var seen = new WeakSet();
+  function tick(el) {
+    var target = parseInt(el.getAttribute("data-count"), 10) || 0;
+    if (reduce) { el.textContent = String(target); return; }
+    var t0 = null, dur = 900;
+    function frame(ts) {
+      if (!t0) t0 = ts;
+      var p = Math.min((ts - t0) / dur, 1);
+      var eased = 1 - Math.pow(1 - p, 3);
+      el.textContent = String(Math.round(target * eased));
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting && !seen.has(en.target)) {
+          seen.add(en.target); tick(en.target);
+        }
+      });
+    }, { threshold: 0.4 });
+    counters.forEach(function (c) { io.observe(c); });
+  } else {
+    counters.forEach(function (c) { c.textContent = c.getAttribute("data-count"); });
+  }
+})();
+</script>
+</body>
+</html>

@@ -159,6 +159,17 @@ Noms fixés par `Config.Remotes`, créés par le serveur sous `ReplicatedStorage
 | `docs/SETUP.md` | guide d'installation, première partie, liste de test, dépannage |
 | `docs/MONETIZATION.md` | création des gamepasses et produits, ProcessReceipt, coffre gratuit, prix |
 | `docs/DA.md` | direction artistique, palette et moodboard |
+| `docs/BALANCE.md` | audit d'équilibrage chiffré, généré par `scripts/balance_sim.py` (dés, luck, revenus par zone, jalons 60 min, constats et recommandations) |
+
+## Site vitrine (Vercel)
+
+`site/` contient une landing page statique (HTML/CSS/JS pur, zéro dépendance) : héros, boucle de jeu,
+6 zones, dés, vague, 24 espèces, roadmap. Déploiement Vercel : importer le dépôt, **Root Directory = `site`**,
+aucune commande de build, sortie = `.` (détails dans `site/README-DEPLOY.md`).
+
+```bash
+python3 scripts/balance_sim.py   # régénère docs/BALANCE.md après tout réglage de Config
+```
 
 ## CI et qualité
 
