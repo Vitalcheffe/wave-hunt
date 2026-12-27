@@ -180,6 +180,8 @@ local function spawnAnimal(zoneIndex: number)
 
         local model = buildCreature(species, scale)
         model.Parent = World.Folder
+        model:SetAttribute("AnimalId", nextId)
+        model:SetAttribute("Kind", "Animal")
         model:PivotTo(CFrame.lookAt(position, position + Vector3.new(0, 0, -1)))
 
         local animal = {
@@ -229,6 +231,8 @@ local function buildMysteryCrate(zoneIndex: number): { [string]: any }
         })
         model.PrimaryPart = crate
         model.Parent = World.Folder
+        model:SetAttribute("AnimalId", nextId)
+        model:SetAttribute("Kind", "Mystery")
         local animal = {
                 Id = nextId,
                 Kind = "Mystery",
