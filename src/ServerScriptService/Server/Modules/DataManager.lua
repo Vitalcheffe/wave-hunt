@@ -44,6 +44,7 @@ local function newProfile(): { [string]: any }
                         WaveSurvived = 0,
                         BestLuck = 0,
                         SpeciesSeen = 0,
+                        RangeReached = 0,
                         Rebirths = 0,
                 },
                 SpeciesSeenMap = {},
@@ -102,7 +103,10 @@ function DataManager.AddStat(player: Player, key: string, delta: number)
         local stats = profile.Stats
         if MAX_STATS[key] then
                 local incoming = math.floor(delta)
-                if incoming > stats[key] then
+                -- max-type keys added after a profile was created (RangeReached
+                -- joined the stat set later) must not compare against nil
+                local current = stats[key] or 0
+                if incoming > current then
                         stats[key] = incoming
                         EventHub.Fire("stat", player, { Key = key, Value = incoming, Delta = incoming })
                 end

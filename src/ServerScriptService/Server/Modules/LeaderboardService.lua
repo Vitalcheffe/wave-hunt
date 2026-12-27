@@ -13,8 +13,8 @@ local LeaderboardService = {}
 
 local Services: { [string]: any } = {}
 
-local cashStore: DataStore? = nil
-local rangeStore: DataStore? = nil
+local cashStore: OrderedDataStore? = nil
+local rangeStore: OrderedDataStore? = nil
 
 local ROWS = 10
 
@@ -104,7 +104,7 @@ local cashRows: { TextLabel } = {}
 local rangeRows: { TextLabel } = {}
 
 -- pcall-wrapped, nil-safe OrderedDataStore write (keys are tostring(UserId))
-local function writeStore(store: DataStore?, key: string, value: number)
+local function writeStore(store: OrderedDataStore?, key: string, value: number)
         if not store then
                 return
         end
@@ -113,8 +113,11 @@ local function writeStore(store: DataStore?, key: string, value: number)
         end)
 end
 
-local function updateBoard(store: DataStore, rows: { TextLabel }, fmt)
+local function updateBoard(store: OrderedDataStore?, rows: { TextLabel }, fmt)
         local ok, pages = pcall(function()
+                if not store then
+                        return nil
+                end
                 return store:GetSortedAsync(false, ROWS, 1, math.huge)
         end)
         if not ok then

@@ -89,7 +89,7 @@ Règles :
    serveur verse quand même un pack par défaut de 5 000 $ × 2^renaissances et valide le reçu —
    **un reçu n'est jamais annulé** : le joueur ne perd jamais son achat, même en cas d'oubli de
    configuration.
-5. Joueur absent ou profil non chargé : `NotProcessed` — Roblox retentera le reçu plus tard.
+5. Joueur absent ou profil non chargé : `NotProcessedYet` — Roblox retentera le reçu plus tard.
 
 Pour les gamepasses, la possession est vérifiée à l'arrivée via `UserOwnsGamePassAsync` (appel
 `pcall`, résultat mis en cache par session de serveur), les prompts d'achat partent du menu du jeu,

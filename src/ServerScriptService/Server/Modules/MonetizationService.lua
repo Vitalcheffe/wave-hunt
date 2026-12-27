@@ -17,6 +17,7 @@ local Services: { [string]: any } = {}
 local passCache: { [number]: { [string]: boolean } } = {}
 local chestUntil: { [number]: number } = {}
 local potionUntil: { [number]: number } = {}
+local chestTouchStamps: { [number]: number } = {}
 
 --------------------------------------------------------------------
 -- Passes
@@ -113,11 +114,18 @@ local function onChestTouched(hit: BasePart)
         if not player then
                 return
         end
+        -- touch spam guard: Touched fires for every limb contact; without this a
+        -- player standing on the pad is notified many times per second
+        local lastTouch = chestTouchStamps[player.UserId] or 0
+        local now = os.clock()
+        if now - lastTouch < 2 then
+                return
+        end
+        chestTouchStamps[player.UserId] = now
         local profile = Services.DataManager.GetProfile(player)
         if not profile then
                 return
         end
-        local now = os.clock()
         local last = profile.FreeChestAt or 0
         if now < last then
                 local remaining = math.ceil(last - now)
@@ -136,12 +144,14 @@ end
 local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
         local player = Players:GetPlayerByUserId(receiptInfo.PlayerId)
         if not player then
-                return Enum.ProductPurchaseDecision.NotProcessed
+                -- enum item is NotProcessedYet (NOT NotProcessed): Roblox retries later
+                return Enum.ProductPurchaseDecision.NotProcessedYet
         end
         local productId = receiptInfo.ProductId
         local profile = Services.DataManager.GetProfile(player)
         if not profile then
-                return Enum.ProductPurchaseDecision.NotProcessed
+                -- enum item is NotProcessedYet (NOT NotProcessed): Roblox retries later
+                return Enum.ProductPurchaseDecision.NotProcessedYet
         end
 
         -- match by Config.DevProducts name (IDs filled in by the owner)
@@ -240,6 +250,14 @@ function MonetizationService.Init(services: { [string]: any })
         end
         Services.RemoteService.Function(Config.Remotes.RF_ClaimCode).OnServerInvoke = onClaimCode
         MarketplaceService.ProcessReceipt = processReceipt
+        -- per-player session maps are freed on leave (no slow leak across a
+        -- long server lifetime)
+        Players.PlayerRemoving:Connect(function(player: Player)
+                passCache[player.UserId] = nil
+                chestUntil[player.UserId] = nil
+                potionUntil[player.UserId] = nil
+                chestTouchStamps[player.UserId] = nil
+        end)
 end
 
 function MonetizationService.IsChestBonusRange(player: Player): boolean

@@ -212,8 +212,9 @@ local function onFire(player: Player, payload: any)
                 Weapon = weapon.Name,
         })
 
-        -- the catch spawns where the animal fell
-        Services.CaptureService.SpawnCatch(player, animal.Model:GetPivot().Position, {
+        -- the catch spawns where the animal fell (targetPos cached BEFORE the
+        -- despawn: the model starts fading out and must not be re-read)
+        Services.CaptureService.SpawnCatch(player, targetPos, {
                 SpeciesId = species.Id,
                 SizeIdx = sizeIdx,
                 MaterialIdx = materialIdx,

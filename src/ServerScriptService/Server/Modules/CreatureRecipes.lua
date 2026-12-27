@@ -217,7 +217,7 @@ local function attachAura(model: Model, primary: BasePart, auraY: number): Parti
                 FillTransparency = 0.85,
                 OutlineColor = Config.Theme.MaterialGold,
                 OutlineTransparency = 0.4,
-                DepthMode = Enum.HighlightDepthMode.OccludedOnly,
+                DepthMode = Enum.HighlightDepthMode.Occluded,
                 Parent = model,
         })
         -- auraY is GROUND-relative (build space); an Attachment is positioned

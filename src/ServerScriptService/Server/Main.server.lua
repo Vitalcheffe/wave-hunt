@@ -100,7 +100,7 @@ local function onPlayerAdded(player: Player)
                                 return
                         end
                 end
-                local chosen = nil
+                local chosen: { [string]: any }? = nil
                 local savedIndex = tonumber(profile.RanchIndex)
                 if savedIndex then
                         for _, ranch in ipairs(world.Ranches) do

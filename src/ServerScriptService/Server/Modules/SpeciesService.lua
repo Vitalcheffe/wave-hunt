@@ -132,14 +132,17 @@ local function spawnAnimal(zoneIndex: number)
         return animal
 end
 
-local function buildMysteryCrate(zoneIndex: number): { [string]: any }
+-- assigns the forward-declared local from spawnAnimal: a `local function`
+-- here would SHADOW it and leave the upvalue nil (crashes the spawn loop
+-- on every mystery roll in production)
+function buildMysteryCrate(zoneIndex: number): { [string]: any }
         local zoneStart = (zoneIndex - 1) * Config.Game.ZoneLength
         local position = Vector3.new(
                 (math.random() - 0.5) * (Config.Game.CorridorWidth - 60),
                 2,
                 zoneStart + 20 + math.random() * (Config.Game.ZoneLength - 40)
         )
-        local model = Util.Make("Model", { Name = "Mystery" })
+        local model = Util.Make("Model", { Name = "Mystery" }) :: Model
         local crate = Util.Make("Part", {
                 Name = "Crate",
                 Size = Vector3.new(6, 6, 6),

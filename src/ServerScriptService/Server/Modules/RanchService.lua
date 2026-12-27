@@ -251,6 +251,9 @@ local function onRanchAction(player: Player, action: any, animalIndex: any): any
                 end
                 return { Ok = false, Err = "INVALID_INDEX" }
         elseif kind == "SellAll" then
+                if #profile.Animals == 0 then
+                        return { Ok = false, Err = "EMPTY" }
+                end
                 local total = 0
                 for _, animal in ipairs(profile.Animals) do
                         total += math.floor(animal.Value * Config.Enclosure.SellRatio)
