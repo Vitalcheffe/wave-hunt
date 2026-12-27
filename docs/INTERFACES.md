@@ -1,0 +1,186 @@
+# WAVE HUNT — Authoritative Interfaces Contract
+
+This document is the binding contract between server and client modules. Any deviation is a bug.
+`src/ReplicatedStorage/Shared/Config.lua` is the single source of truth for every number.
+
+## Ground rules (apply to every Luau file)
+
+1. `--!strict` on every file. No `if` expressions (statement only). No `elseif` chains longer than 5.
+2. Every Roblox service via `game:GetService(...)` at top of file. Only `task.spawn` / `task.wait` / `task.delay`.
+3. Every external call (DataStore, Marketplace, humanoid access on another player) is `pcall`-wrapped.
+4. Server is authoritative: the client never computes economy outcomes, only sends intents.
+5. 100% procedural: `Instance.new` / `Util.Make` only. No meshes, no ImageIds beyond rbxasset, no free models.
+6. All parts `Anchored = true` except parts explicitly marked as physics-driven (carried catch is server-CFrame-animated).
+7. No `while true do task.wait()` without a shutdown guard variable where applicable.
+8. Tables shared with the client must be JSON-safe: no Instance refs, no functions, no metatables.
+
+## Module map
+
+```text
+ServerScriptService/Server/Main.server.lua        bootstrap, ordering
+  Modules/RemoteService.lua    remote creation, throttling, handler registry
+  Modules/DataManager.lua      leaderstats, DataStore, autosave, BindToClose
+  Modules/MapService.lua       plaza, 8 ranches, corridor, zones, gates, refuges, lighting
+  Modules/WaveService.lua      wave scheduler, sweep, touch effects, safe checks
+  Modules/SpeciesService.lua   wild spawning, wandering, models, billboards, mystery crates
+  Modules/WeaponService.lua    fire validation, dice rolls, luck math, factors
+  Modules/CaptureService.lua   hit -> catch -> carry -> deliver / drop / grab
+  Modules/RanchService.lua     slots, income loop, auras, sell, equip best
+  Modules/TrainingService.lua  training dummy, range gain, zone gates
+  Modules/UpgradeService.lua   weapons/treadmill/fence/base/dummy purchases + tributes
+  Modules/RebirthService.lua   rebirth validation, wipes, permanent mults
+  Modules/MonetizationService.lua gamepasses + ProcessReceipt + free chest
+  Modules/LeaderboardService.lua OrderedDataStore boards
+StarterPlayerScripts/Client/Main.client.lua       bootstrap
+  Modules/UIController.lua    HUD, weapon bar, dice overlay, capture banner, panels
+  Modules/Notifications.lua   stacked toasts
+  Modules/SoundController.lua rbxasset cues
+```
+
+## Player data schema (DataManager)
+
+```lua
+Profile = {
+  Range = number,            -- current shooting range, studs
+  Rebirths = number,
+  FenceLevel = number,        -- 1..#Config.Enclosure.FenceLevels
+  BaseLevel = number,         -- 1..#Config.BaseLevels.Levels
+  TrainingLevel = number,     -- 1..#Config.Training
+  TreadmillLevel = number,    -- 1..#Config.Treadmill.Levels
+  WeaponsOwned = { [weaponId] = true },
+  CurrentWeapon = number,
+  Animals = {                 -- parked ranch animals (max = fence slots)
+    { SpeciesId, SizeIdx, MaterialIdx, Value },
+  },
+  LuckPotionUntil = number,   -- os.clock() timestamp, 0 = none
+  FreeChestAt = number,       -- next free chest availability
+}
+-- leaderstats: IntValue "Cash" (mirror of DataManager cash), IntValue "Range"
+```
+
+DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose flush.
+
+## Remotes (names in Config.Remotes — all under ReplicatedStorage.Remotes)
+
+| Remote | Type | Caller -> | Payload |
+| --- | --- | --- | --- |
+| RF_GetStats | RF | client | `{Cash, Range, Income, Rebirths, Wave = {Phase, Type, Countdown}, Carried = bool, LuckMult, NextRebirthCost, Passes = {DoubleCash, LuckyCharm, VIP, SpeedBoost}}` |
+| RF_GetRanchState | RF | client | `{Claimed, RanchIndex, FenceLevel, Slots, Animals (JSON-safe list), BaseLevel, TrainingLevel, TreadmillLevel, WeaponsOwned, CurrentWeapon, SellRatio}` |
+| RF_BuyUpgrade | RF | client | `kind: "Weapon" \| "Fence" \| "Base" \| "Training" \| "Treadmill"`, `id/level: number` -> `{Ok, Err?}` |
+| RF_SetWeapon | RF | client | `weaponId` -> `{Ok, Err?}` |
+| RF_RanchAction | RF | client | `action: "Sell" \| "SellAll" \| "EquipBest"`, `animalIndex?` -> `{Ok, Err?}` |
+| RF_Rebirth | RF | client | `nil` -> `{Ok, Err?}` |
+| RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` |
+| RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) |
+| RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone}` |
+| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Species = {...}, SizeIdx, MaterialIdx, Value, Rarity, OneIn}` (dice overlay + capture banner) |
+| RE_RanchUpdated | RE | server -> client | `{Event = "Claimed" \| "Purchased" \| "AnimalIn" \| "AnimalOut" \| "Rebirth"}` |
+| RE_Notify | RE | server -> client | `{Text, Kind = "info" \| "success" \| "error"}` |
+
+Throttling (RemoteService): fire 0.30s/player, stats push 0.25s/player, RF_Rebirth 1s.
+
+## Luck math (WeaponService — THE dopamine engine, must match exactly)
+
+```lua
+-- one roll per die:
+local die = Config.Dice.Faces[Util.WeightedPick(Config.Dice.Weights)]
+local luck = 1
+for each die: luck *= die
+-- pass + potion multipliers:
+luck *= (hasLuckyCharm and 1.5 or 1)
+luck *= (potion active and 2 or 1)
+-- factors, each rolled INDEPENDENTLY with:
+chance_i = 1 - (1 - baseChance) ^ luck   -- Util.LuckChance
+-- roll order: rarity-tier of the species is FIXED by the target hit;
+-- only Size and Material are rolled, then:
+caughtValue = species.Value * sizeMult * materialMult
+-- RE_CaptureResult carries: dice faces, luck, size idx, material idx, value, "1 in X"
+```
+
+## Fire validation (server-authoritative)
+
+```lua
+-- RE_Fire payload accepted only if:
+-- 1. throttled OK
+-- 2. TargetKind = "Animal": distance <= player.Range AND target zone accessible:
+--    ZoneRangeRequired(target.Zone) <= player.Range
+-- 3. target is alive, in the same zone claimed by the raycast direction
+-- 4. LOS check not required v1 (corridor is flat, gates are visual)
+-- On accept: animal dies (server-animated fall + fade), catch spawns at animal position,
+--            RE_CaptureResult fires, catch is grabbable by killer for 10s (priority), others for DropGrabWindow
+```
+
+## Capture / carry / deliver (CaptureService)
+
+1. Kill -> `Catch` entity (mini version of animal, floating bob) spawns at kill spot.
+2. Killer touches catch first 10s = exclusive; after that anyone may grab (the social drama knob).
+3. Carrier: catch floats above head (server CFrame animation), walkspeed *= `CarryWalkMult`.
+4. Deliver: touch own ranch's **collection pad** -> animal parked into a free slot (if full: RE_Notify error, catch stays carried).
+5. If a wave front passes the carrier: knockback + catch DROPS at that spot, becomes grabbable by anyone for `DropGrabWindow` seconds, then despawns.
+6. Wave passing a free catch (not carried) destroys it.
+
+## Ranch income loop (RanchService, every 1s per claimed ranch)
+
+```lua
+base = sum(animal.Value / Config.Enclosure.IncomeDivisor)
+aura = sum over animals with Aura > 0: aura  -- additive per config, only distinct species aura count once
+income = base * (1 + aura) * (1.06 ^ (BaseLevel - 1))
+         * 2 ^ Rebirths * (VIP and 1.5 or 1) * (DoubleCash and 2 or 1)
+income * (chestActive and 2 or 1)
+-- paid only while player in server; leaderstats Cash updated via DataManager.
+```
+
+## WaveService
+
+- State machine: `Idle -> Warning (10s, klaxon, RE_WaveUpdate) -> Sweep (front travels from far end of its MaxZone toward the plaza at Speed) -> Idle`.
+- Interval: `clamp(BaseInterval * rand(0.8, 1.2), IntervalMin, IntervalMax)`.
+- Wave type picked by weights (Prime/Rapide/Mega). Mega sweeps all zones.
+- Effects as the front passes a character:
+  - in a refuge (position check vs refuge volumes) -> safe, +Wave.Types[t].Reward if carrying;
+  - carrying -> drop (see contract above) + knockback + 1.5s stun;
+  - not carrying -> knockback + stun only;
+  - wild animals in swept path -> despawn; catches on ground -> destroyed.
+- Client renders the wall from `RE_WaveUpdate` (position shared each 0.5s via the same event's `Front` field when Sweeping).
+
+## Zone gates (TrainingService)
+
+Gate pads at each zone entrance: locked while `Range < Zones[z].RangeRequired`; unlock animates on threshold. Range sources: dummy shots (`DummyBaseGain * Training[t].Gain * 1.25^Rebirths` per hit) and animal hits (+1 flat). `RE_StatsUpdated` carries Range.
+
+## Tributes (UpgradeService)
+
+`RF_BuyUpgrade` with Tribute requirements: cost cash **+ consumes N parked animals of Rarity >= required** (lowest-value first). If not affordable -> `{Ok=false, Err="TRIBUTE"}`.
+
+## Rebirth (RebirthService)
+
+- Threshold: `BaseCost * 1.9 ^ Rebirths`.
+- Wipes: Cash, Animals, FenceLevel (back to 1), BaseLevel (back to 1). Keeps: Weapons, Treadmill, Training.
+- Grants: `IncomeMult=2` stacking, `RangeGainMult=1.25` stacking. Range itself is NOT wiped.
+- `RE_RanchUpdated("Rebirth")` + victory sound + full stat rebuild.
+
+## MonetizationService
+
+- Gamepasses bought in-menu (Prompts), effects applied on join via `UserOwnsGamePass` (pcall, cached).
+- ProcessReceipt: CashPack1/2 grant `Amount * 2 ^ Rebirths`; LuckyPotion sets `LuckPotionUntil = os.clock() + 10*60`.
+- Free chest (acquisition hook, like the reference): claimable every `FreeChestInterval`, grants `FreeChestBoostTime` of 2x Money + 2x Range-gain. No like-gate (Roblox ToS-safe version).
+
+## LeaderboardService
+
+OrderedDataStores `WaveHuntCash_v1`, `WaveHuntRange_v1`. Update every 60s + on leave. Boards rendered at plaza: TOP CASH / TOP RANGE, 10 rows, gold-trim stone monoliths.
+
+## Client contract
+
+- HUD: Cash (top-right, big), Income/s, Range bar with next-zone marker, Wave countdown pill (turns amber during Warning, shakes during Sweep), weapon bar 1-8 (owned = lit, locked = dark + price), carried banner when carrying.
+- Dice overlay: on RE_CaptureResult, 3D-feel dice spin above center for ~1.2s, then `LUCK x{N}` bursts; then capture banner: species name, size, material, value, "1 in X".
+- Shop panel (toggle key `F`): Weapons / Enclos / Tapis / Base / Entrainement tabs, all prices from Config, tributes shown with their animal cost.
+- Ranch panel: animal list with value + income + sell buttons, EQUIP BEST.
+- Toasts: bottom-center stacked, kinds info/success/error, 3s.
+- Sounds per Config.Sounds: fire, hit, dice, cash, wave horn (Warning), alarm, rebirth, catch.
+- No neon-on-dark: charcoal panels with warm gold accents on a bright, natural world (see docs/DA.md).
+
+## Zone/map construction contract (MapService)
+
+- Plaza at Z = [-120, 0]; corridor zones at Z = [zoneStart, zoneStart+200] for zone 1..6, X = [-70, 70].
+- 8 ranches: rows at X=-45/+45, cols along plaza Z. Each ranch: floor, fence, owner sign, claim pad (unclaimed), collection pad, training dummy pad, treadmill strip, sell pad shared in plaza.
+- Zone grounds distinct Config.Zones colors; low walls along corridor sides; gates between zones (arch + pad).
+- Refuges: `Spacing=100` -> at each zone border and mid-zone, width 26, depth 18, sunk 8, with lip walls; a standing pad + glow-free marker (lantern part).
+- Lighting: Brightness 2.2, ClockTime 14, outdoor amplitude; per-zone fog handled client-side from player Z (fog color lerp, density 0.0012).
