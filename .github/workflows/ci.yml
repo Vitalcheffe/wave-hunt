@@ -42,7 +42,9 @@ jobs:
           chmod +x rojo-bin/rojo
           ./rojo-bin/rojo --version
       - name: Rojo build (place file compiles)
-        run: ./rojo-bin/rojo build -o dist/wave-hunt.rbxlx
+        run: |
+          mkdir -p dist
+          ./rojo-bin/rojo build -o dist/wave-hunt.rbxlx
       - name: Roblox API type gate (luau-lsp analyze + official defs)
         run: |
           curl -sL -o luau-lsp.zip https://github.com/JohnnyMorganz/luau-lsp/releases/latest/download/luau-lsp-linux-x86_64.zip
