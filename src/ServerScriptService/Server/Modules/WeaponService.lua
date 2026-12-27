@@ -113,6 +113,7 @@ local function onFire(player: Player, payload: any)
         end
         local animal = Services.SpeciesService.GetAnimal(targetId)
         if not animal or animal.Dead then
+                Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "GONE" })
                 return
         end
 
@@ -130,9 +131,11 @@ local function onFire(player: Player, payload: any)
         local distance = (targetPos - root.Position).Magnitude
         local directionOk = (targetPos.Z - root.Position.Z) >= -20 -- no shooting backwards past you
         if not directionOk then
+                Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "BEHIND" })
                 return
         end
         if distance > profile.Range then
+                Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "RANGE" })
                 Services.RemoteService.Notify(player, "Trop loin ! Range " .. Util.Short(profile.Range), "error")
                 return
         end
@@ -140,7 +143,18 @@ local function onFire(player: Player, payload: any)
         local zone = animal.Zone
         local zoneRequired = Config.Zones[zone].RangeRequired
         if zoneRequired > profile.Range then
+                Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "ZONE" })
                 Services.RemoteService.Notify(player, "Zone " .. Config.Zones[zone].Name .. " verrouillee (portee " .. Util.Short(zoneRequired) .. ")", "error")
+                return
+        end
+
+        -- line-of-sight: something solid between shooter and target rejects the shot
+        local rayParams = RaycastParams.new()
+        rayParams.FilterType = Enum.RaycastFilterType.Exclude
+        rayParams.FilterDescendantsInstances = { character, animal.Model }
+        local los = workspace:Raycast(root.Position, targetPos - root.Position, rayParams)
+        if los then
+                Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "BLOCKED" })
                 return
         end
 
@@ -162,6 +176,11 @@ local function onFire(player: Player, payload: any)
         local material = Config.Materials[materialIdx]
         local value = species.Value * size.Mult * material.Mult
 
+        -- stat events: shots/kills feed quests, achievements and the tutorial
+        Services.DataManager.AddStat(player, "Shots", 1)
+        Services.DataManager.AddStat(player, "Kills", 1)
+        Services.DataManager.AddStat(player, "BestLuck", luck)
+
         -- every hit trains a tiny bit of range (+1 flat)
         Services.TrainingService.AddHitRange(player, Config.Range.RangePerShot)
 
@@ -170,9 +189,12 @@ local function onFire(player: Player, payload: any)
 
         local oneIn = 1 / math.max(size.Chance * material.Chance, 1e-9)
 
+        Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = true, TargetId = targetId })
+
         Services.RemoteService.Event(Config.Remotes.RE_CaptureResult):FireClient(player, {
                 Luck = luck,
                 Dice = faces,
+                Pos = targetPos,
                 Species = {
                         Id = species.Id,
                         Name = species.Name,

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+local EventHub = require(script.Parent:WaitForChild("EventHub"))
 
 local DataManager = {}
 
@@ -33,6 +34,23 @@ local function newProfile(): { [string]: any }
                 LuckPotionUntil = 0,
                 FreeChestAt = 0,
                 Cash = Config.Economy.StartingCash,
+                Stats = {
+                        Shots = 0,
+                        Kills = 0,
+                        Grabs = 0,
+                        Steals = 0,
+                        Delivers = 0,
+                        DummyHits = 0,
+                        WaveSurvived = 0,
+                        BestLuck = 0,
+                        SpeciesSeen = 0,
+                        Rebirths = 0,
+                },
+                SpeciesSeenMap = {},
+                Quests = { Date = "", Entries = {} },
+                Achievements = {},
+                Streak = { LastDay = 0, Count = 0, ClaimedToday = false },
+                Tutorial = { Step = 0, Done = false },
         }
 end
 
@@ -71,6 +89,46 @@ function DataManager.AddCash(player: Player, amount: number)
         end
 end
 
+-- MAX-type stat keys: the profile value is max(current, incoming absolute value)
+local MAX_STATS: { [string]: boolean } = { BestLuck = true, RangeReached = true, SpeciesSeen = true }
+
+-- Central stat mutation. Fires EventHub "stat" so quests / achievements /
+-- tutorial react without any of the producer modules knowing about them.
+function DataManager.AddStat(player: Player, key: string, delta: number)
+        local profile = profiles[player.UserId]
+        if not profile or type(key) ~= "string" then
+                return
+        end
+        local stats = profile.Stats
+        if MAX_STATS[key] then
+                local incoming = math.floor(delta)
+                if incoming > stats[key] then
+                        stats[key] = incoming
+                        EventHub.Fire("stat", player, { Key = key, Value = incoming, Delta = incoming })
+                end
+                return
+        end
+        if stats[key] == nil then
+                stats[key] = 0
+        end
+        stats[key] += delta
+        EventHub.Fire("stat", player, { Key = key, Value = stats[key], Delta = delta })
+end
+
+-- Marks a species as delivered-seen; returns true the first time only.
+function DataManager.MarkSpeciesSeen(player: Player, speciesId: number): boolean
+        local profile = profiles[player.UserId]
+        if not profile then
+                return false
+        end
+        if profile.SpeciesSeenMap[speciesId] then
+                return false
+        end
+        profile.SpeciesSeenMap[speciesId] = true
+        DataManager.AddStat(player, "SpeciesSeen", #profile.SpeciesSeenMap)
+        return true
+end
+
 function DataManager.SetCash(player: Player, amount: number)
         local profile = profiles[player.UserId]
         if profile then
@@ -102,6 +160,20 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                         table.insert(codesUsed, code)
                 end
         end
+        local speciesSeen = {}
+        for speciesId, _seen in pairs(profile.SpeciesSeenMap) do
+                table.insert(speciesSeen, speciesId)
+        end
+        local questEntries = {}
+        for _, entry in ipairs(profile.Quests.Entries) do
+                table.insert(questEntries, { entry.Id, entry.Progress, entry.Claimed })
+        end
+        local achievements = {}
+        for achId, ach in pairs(profile.Achievements) do
+                if ach.Claimed then
+                        table.insert(achievements, achId)
+                end
+        end
         return {
                 Range = profile.Range,
                 Rebirths = profile.Rebirths,
@@ -117,6 +189,12 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                 LuckPotionUntil = profile.LuckPotionUntil,
                 FreeChestAt = profile.FreeChestAt,
                 Cash = profile.Cash,
+                Stats = profile.Stats,
+                SpeciesSeen = speciesSeen,
+                Quests = { Date = profile.Quests.Date, Entries = questEntries },
+                Achievements = achievements,
+                Streak = { LastDay = profile.Streak.LastDay, Count = profile.Streak.Count, ClaimedToday = profile.Streak.ClaimedToday },
+                Tutorial = { Step = profile.Tutorial.Step, Done = profile.Tutorial.Done },
         }
 end
 
@@ -196,6 +274,54 @@ local function deserialize(data: { [string]: any }?): { [string]: any }
         end
         if type(data.Cash) == "number" then
                 profile.Cash = math.max(0, data.Cash)
+        end
+        if type(data.Stats) == "table" then
+                for key, value in pairs(data.Stats) do
+                        if type(value) == "number" and profile.Stats[key] ~= nil then
+                                profile.Stats[key] = math.max(0, math.floor(value))
+                        end
+                end
+        end
+        if type(data.SpeciesSeen) == "table" then
+                for _, speciesId in ipairs(data.SpeciesSeen) do
+                        if type(speciesId) == "number" then
+                                profile.SpeciesSeenMap[speciesId] = true
+                        end
+                end
+        end
+        if type(data.Quests) == "table" and type(data.Quests.Date) == "string" and type(data.Quests.Entries) == "table" then
+                profile.Quests.Date = data.Quests.Date
+                for _, entry in ipairs(data.Quests.Entries) do
+                        if type(entry) == "table" and type(entry[1]) == "string" then
+                                table.insert(profile.Quests.Entries, {
+                                        Id = entry[1],
+                                        Progress = tonumber(entry[2]) or 0,
+                                        Claimed = entry[3] == true,
+                                })
+                        end
+                end
+        end
+        if type(data.Achievements) == "table" then
+                for _, achId in ipairs(data.Achievements) do
+                        if type(achId) == "string" then
+                                profile.Achievements[achId] = { Claimed = true }
+                        end
+                end
+        end
+        if type(data.Streak) == "table" then
+                if type(data.Streak.LastDay) == "number" then
+                        profile.Streak.LastDay = data.Streak.LastDay
+                end
+                if type(data.Streak.Count) == "number" then
+                        profile.Streak.Count = math.max(0, math.floor(data.Streak.Count))
+                end
+                profile.Streak.ClaimedToday = data.Streak.ClaimedToday == true
+        end
+        if type(data.Tutorial) == "table" then
+                if type(data.Tutorial.Step) == "number" then
+                        profile.Tutorial.Step = math.max(0, math.floor(data.Tutorial.Step))
+                end
+                profile.Tutorial.Done = data.Tutorial.Done == true
         end
         return profile
 end

@@ -71,11 +71,15 @@ DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose 
 | RF_RanchAction | RF | client | `action: "Sell" \| "SellAll" \| "EquipBest"`, `animalIndex?` -> `{Ok, Err?}`. EquipBest: animals sorted by Value desc so the best fill the slots; surplus beyond slots auto-sold at SellRatio (RE_Notify) |
 | RF_Rebirth | RF | client | `nil` -> `{Ok, Err?}` |
 | RF_ClaimCode | RF | client | `code: string` -> `{Ok, Kind?}` ; Err `FORMAT`/`UNKNOWN`/`ALREADY` ; one use per code per player (`profile.CodesUsed`, persisted) |
-| RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` |
+| RF_ClaimReward | RF | client | `kind: "Quest" \| "Achievement" \| "Daily"`, `id: string?` -> `{Ok, Err?, Reward?}`. Quest/Achievement ids must be complete && unclaimed. "Daily" = streak claim, once per UTC day |
+| RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` (Distance is advisory only — server recomputes) |
+| RE_ShotResult | RE | server -> client | `{Ok = boolean, Reason? = "RANGE"\|"ZONE"\|"BEHIND"\|"BLOCKED"\|"GONE", TargetId?}` — hitmarkers + deny cues |
 | RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) |
 | RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone, Front, Speed}` — numbers/strings only; NO Color (client derives it from `Config.Wave.Types[Type].Color`) |
-| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner) |
+| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Pos = Vector3, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner + 3D dice at Pos) |
 | RE_RanchUpdated | RE | server -> client | `{Event = "Claimed" \| "Purchased" \| "AnimalIn" \| "AnimalOut" \| "Rebirth"}` |
+| RE_QuestUpdated | RE | server -> client | `{Date, Quests = { {Id, Desc, Goal, Progress, Complete, Claimed, Reward} }, Achievements = { {Id, Name, Goal, Progress, Complete, Claimed, Reward} }, Streak = {Count, ClaimedToday, NextReward}}` |
+| RE_TutorialStep | RE | server -> client | `{Index (0..#Steps), StepId, Title, Desc, Done = boolean}` — sent on join (if not Done) and on every advance |
 | RE_Notify | RE | server -> client | `{Text, Kind = "info" \| "success" \| "error"}` |
 
 Throttling (RemoteService): fire 0.30s/player, stats push 0.25s/player, RF_Rebirth 1s.
@@ -150,6 +154,36 @@ income * (chestActive and 2 or 1)
 ## Zone gates (TrainingService)
 
 Gate pads at each zone entrance: locked while `Range < Zones[z].RangeRequired`; unlock animates on threshold. Range sources: dummy shots (`DummyBaseGain * Training[t].Gain * 1.25^Rebirths` per hit) and animal hits (+1 flat); both are doubled while the free chest is active. `RE_StatsUpdated` carries Range.
+
+## Stat events (DataManager.AddStat + EventHub) — the gameplay bus
+
+```lua
+Services.DataManager.AddStat(player, key, delta)
+-- additive keys : Shots, Kills, Grabs, Steals, Delivers, DummyHits, WaveSurvived, Rebirths
+-- max-type keys : BestLuck (delta = the luck), RangeReached (delta = current range),
+--                  SpeciesSeen (delta = distinct species delivered, via MarkSpeciesSeen)
+-- every accepted mutation fires EventHub "stat" {Key, Value, Delta}
+-- ranch claims fire EventHub "ranch" {Event = "Claimed"} (manual claim AND auto-reclaim)
+```
+
+Producers: WeaponService (Shots/Kills/BestLuck), CaptureService (Grabs/Steals/Delivers/MarkSpeciesSeen),
+TrainingService (DummyHits), WaveService (WaveSurvived on refuge pass), RebirthService (Rebirths).
+Consumers: QuestService (daily quests, achievements, streak, tutorial). Nothing else may mutate `profile.Stats` directly.
+
+## QuestService — quests, achievements, streak, tutorial
+
+- Daily quests: `Config.Quests.DailyCount` picked deterministically from the pool by date seed (same for every player). Progress = per-day counters (profile.Quests, persisted; reset when `profile.Quests.Date ~= today`).
+- Achievements: lifetime progress derived from `profile.Stats` (+Rebirths from profile). Claim flags persisted (`profile.Achievements[Id].Claimed`).
+- Streak: computed on join from `os.time() // 86400` (UTC day index): consecutive day -> `Count+1`, gap -> reset to 1. `RF_ClaimReward("Daily")` grants `StreakBase * StreakGrowth^(min(Count,StreakCap)-1)` cash, + LuckPotion if `Count >= StreakPotionAt`; once per day (`ClaimedToday`).
+- Tutorial: 6 steps driven by real events (first Kills -> Grabs -> ranch claim -> Delivers -> WaveSurvived -> final step auto-advances after `FinalStepSeconds`). Grants `Config.Tutorial.Reward` on completion, sets `profile.Tutorial.Done`.
+- Push: `RE_QuestUpdated` on every change + on join (throttled 0.5s).
+
+## SecurityService — server-authoritative hardening
+
+- RemoteService wraps every RF/RE handler with a token-bucket rate limiter: `Config.Security.RemoteRates[name]` or `MaxRemoteRate` per second, per player per remote. Exceeding = silent drop (RF: no response).
+- Walkspeed sanity: if `humanoid.WalkSpeed` exceeds the expected profile speed (UpgradeService.GetWalkSpeed, carry-adjusted) by more than `SpeedTolerance` for more than `SpeedGraceSeconds`, it is reset to expected.
+- Teleport sanity: horizontal root movement over `TeleportStudsPerStep` in a single Heartbeat (same character instance) is rolled back to the previous position. Wave knockback, respawns and legitimate physics stay far below the threshold.
+- Fire validation is fully server-side: distance, zone gate, direction and line-of-sight raycast (RE_ShotResult carries the reason). Client-supplied Distance is ignored.
 
 ## Tributes (UpgradeService)
 

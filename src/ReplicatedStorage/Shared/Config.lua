@@ -375,6 +375,86 @@ Config.Codes = {
 }
 
 ----------------------------------------------------------------------
+-- STATS / QUESTS / ACHIEVEMENTS (consumed via EventHub "stat" events)
+-- AddStat keys: Shots, Kills, Grabs, Steals, Delivers, DummyHits,
+-- WaveSurvived (additive) + BestLuck, RangeReached, SpeciesSeen (max-type)
+----------------------------------------------------------------------
+Config.Quests = {
+        DailyCount = 3,
+        Pool = {
+                { Id = "kill10",    Type = "Kills",        Goal = 10,   Reward = { Cash = 3000 },      Desc = "Abats 10 bestioles" },
+                { Id = "kill40",    Type = "Kills",        Goal = 40,   Reward = { Cash = 12000 },     Desc = "Abats 40 bestioles" },
+                { Id = "deliver8",  Type = "Delivers",     Goal = 8,    Reward = { Cash = 8000 },      Desc = "Livre 8 prises a ton enclos" },
+                { Id = "deliver20", Type = "Delivers",     Goal = 20,   Reward = { LuckPotion = 5 },   Desc = "Livre 20 prises a ton enclos" },
+                { Id = "steal3",    Type = "Steals",       Goal = 3,    Reward = { Cash = 9000 },      Desc = "Récupere 3 prises lachees par la vague" },
+                { Id = "dummy30",   Type = "DummyHits",    Goal = 30,   Reward = { Cash = 4000 },      Desc = "Touche le mannequin 30 fois" },
+                { Id = "wave2",     Type = "WaveSurvived", Goal = 2,    Reward = { Cash = 6000 },      Desc = "Survis a 2 vagues dans un refuge" },
+                { Id = "luck25",    Type = "BestLuck",     Goal = 25,   Reward = { Cash = 10000 },     Desc = "Decroche un LUCK x25 ou plus" },
+                { Id = "luck50",    Type = "BestLuck",     Goal = 50,   Reward = { LuckPotion = 5 },   Desc = "Decroche un LUCK x50 ou plus" },
+                { Id = "shots80",   Type = "Shots",        Goal = 80,   Reward = { Cash = 5000 },      Desc = "Tire 80 fois" },
+        },
+        Achievements = {
+                { Id = "first_kill",   Type = "Kills",        Goal = 1,     Reward = { Cash = 200 },      Name = "Premiere prise" },
+                { Id = "kills_100",    Type = "Kills",        Goal = 100,   Reward = { Cash = 50000 },    Name = "Chasseur confirme" },
+                { Id = "kills_1000",   Type = "Kills",        Goal = 1000,  Reward = { Cash = 1000000 },  Name = "Terminateur" },
+                { Id = "delivers_50",  Type = "Delivers",     Goal = 50,    Reward = { Cash = 100000 },   Name = "Rancher" },
+                { Id = "steals_10",    Type = "Steals",       Goal = 10,    Reward = { Cash = 150000 },   Name = "Maraleur" },
+                { Id = "luck_100",     Type = "BestLuck",     Goal = 100,   Reward = { LuckPotion = 10 }, Name = "Doigts de fee" },
+                { Id = "waves_25",     Type = "WaveSurvived", Goal = 25,    Reward = { Cash = 250000 },   Name = "Maitre des refuges" },
+                { Id = "species_12",   Type = "SpeciesSeen",  Goal = 12,    Reward = { Cash = 200000 },   Name = "Naturaliste" },
+                { Id = "species_24",   Type = "SpeciesSeen",  Goal = 24,    Reward = { Cash = 2000000 },  Name = "Completiste" },
+                { Id = "rebirth_1",    Type = "Rebirths",     Goal = 1,     Reward = { Cash = 100000 },   Name = "Renaissance" },
+                { Id = "rebirth_5",    Type = "Rebirths",     Goal = 5,     Reward = { Cash = 5000000 },  Name = "Cycle eternel" },
+                { Id = "range_30000",  Type = "RangeReached", Goal = 30000, Reward = { Cash = 3000000 },  Name = "Ouvre-Marais" },
+        },
+}
+
+----------------------------------------------------------------------
+-- RETENTION — daily streak (RF_ClaimReward "Daily", once per UTC day)
+----------------------------------------------------------------------
+Config.Retention = {
+        StreakBase = 500,
+        StreakGrowth = 2.0,
+        StreakCap = 7,
+        StreakPotionAt = 5,
+        StreakPotionMinutes = 5,
+}
+
+----------------------------------------------------------------------
+-- TUTORIAL — server-driven steps (QuestService listens to stat/ranch events)
+----------------------------------------------------------------------
+Config.Tutorial = {
+        Steps = {
+                { Id = "shoot",   Title = "Premier tir",       Desc = "Approche une bestiole de la Prairie et tire dessus (clic / bouton TIR)" },
+                { Id = "grab",    Title = "Ramasse la prise",   Desc = "Marche sur la prise tombee pour la ramasser" },
+                { Id = "ranch",   Title = "Reclame ton ranch",  Desc = "Pose-toi sur le tapis CLAIM d'un ranch libre de la place" },
+                { Id = "deliver", Title = "Livre ta prise",     Desc = "Ramene la prise sur le tapis de collecte de TON ranch" },
+                { Id = "wave",    Title = "Survis a la vague",  Desc = "Quand la sirene retentit, planque-toi dans un refuge creuse !" },
+                { Id = "quests",  Title = "Quetes et succes",   Desc = "Ouvre le panneau QUETES : bonus quotidien, quetes et succes t'attendent" },
+        },
+        FinalStepSeconds = 12,
+        Reward = { Cash = 500, LuckPotionMinutes = 3 },
+}
+
+----------------------------------------------------------------------
+-- SECURITY — server-authoritative hardening
+----------------------------------------------------------------------
+Config.Security = {
+        MaxRemoteRate = 10,
+        RemoteRates = {
+                RF_BuyUpgrade = 3,
+                RF_RanchAction = 4,
+                RF_SetWeapon = 2,
+                RF_Rebirth = 0.5,
+                RF_ClaimCode = 2,
+                RF_ClaimReward = 3,
+        },
+        SpeedTolerance = 1.3,
+        SpeedGraceSeconds = 2.0,
+        TeleportStudsPerStep = 250,
+}
+
+----------------------------------------------------------------------
 -- STARTING STATE
 ----------------------------------------------------------------------
 Config.Economy = {
@@ -434,12 +514,16 @@ Config.Remotes = {
         RF_RanchAction = "RF_RanchAction",
         RF_Rebirth = "RF_Rebirth",
         RF_ClaimCode = "RF_ClaimCode",
+        RF_ClaimReward = "RF_ClaimReward",
 
         RE_Fire = "RE_Fire",
+        RE_ShotResult = "RE_ShotResult",
         RE_StatsUpdated = "RE_StatsUpdated",
         RE_WaveUpdate = "RE_WaveUpdate",
         RE_CaptureResult = "RE_CaptureResult",
         RE_RanchUpdated = "RE_RanchUpdated",
+        RE_QuestUpdated = "RE_QuestUpdated",
+        RE_TutorialStep = "RE_TutorialStep",
         RE_Notify = "RE_Notify",
 }
 
@@ -464,14 +548,22 @@ Config.UI = {
 -- SOUNDS (rbxasset built-ins only)
 ----------------------------------------------------------------------
 Config.Sounds = {
-        Fire = "rbxasset://sounds/electronicpingshort.wav",
+        -- verified rbxasset built-ins only; the client layers pitch/volume per cue
+        Fire = "rbxasset://sounds/swordslash.wav",
         Hit = "rbxasset://sounds/snap.mp3",
         Dice = "rbxasset://sounds/electronicpingshort.wav",
         Cash = "rbxasset://sounds/electronicpingshort.wav",
-        WaveHorn = "rbxasset://sounds/uuhhh.mp3",
-        Alarm = "rbxasset://sounds/flash.mp3",
-        Rebirth = "rbxasset://sounds/victory.wav",
+        WaveHorn = "rbxasset://sounds/bass.wav",
+        Alarm = "rbxasset://sounds/impact_water.mp3",
+        Rebirth = "rbxasset://sounds/electronicpingshort.wav",
         Catch = "rbxasset://sounds/snap.mp3",
+        Deny = "rbxasset://sounds/uuhhh.mp3",
+        Steal = "rbxasset://sounds/swordslash.wav",
+        Click = "rbxasset://sounds/electronicpingshort.wav",
+        BigLuck = "rbxasset://sounds/electronicpingshort.wav",
+        Deliver = "rbxasset://sounds/snap.mp3",
+        Quest = "rbxasset://sounds/electronicpingshort.wav",
+        Splash = "rbxasset://sounds/impact_water.mp3",
 }
 
 return Config

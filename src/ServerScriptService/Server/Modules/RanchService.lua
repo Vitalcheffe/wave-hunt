@@ -45,6 +45,7 @@ local function onClaimTouched(ranch: { [string]: any }, hit: BasePart)
         Services.RemoteService.Notify(player, "Ranch revendique ! Tire sur les animaux de la Prairie", "success")
         RanchService.RebuildFence(player)
         Services.RemoteService.Event(Config.Remotes.RE_RanchUpdated):FireClient(player, { Event = "Claimed" })
+        Services.EventHub.Fire("ranch", player, { Event = "Claimed" })
 end
 
 --------------------------------------------------------------------

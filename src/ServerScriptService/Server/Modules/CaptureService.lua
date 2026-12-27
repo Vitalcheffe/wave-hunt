@@ -161,6 +161,11 @@ function CaptureService.Grab(player: Player, catch: { [string]: any })
                 Model = catch.Model,
         }
         CaptureService.ApplyCarrySpeed(player)
+        -- stat events: steals = grabbing a catch you did not kill yourself
+        Services.DataManager.AddStat(player, "Grabs", 1)
+        if catch.Killer ~= player then
+                Services.DataManager.AddStat(player, "Steals", 1)
+        end
         Services.RemoteService.Notify(player, "Prise en main ! Ramene-la a ton ranch", "info")
 end
 
@@ -206,6 +211,8 @@ function CaptureService.TryDeliver(player: Player): boolean
         CaptureService.ApplyCarrySpeed(player)
         local species = speciesById(data.SpeciesId)
         Services.RemoteService.Notify(player, species.Name .. " entre dans l'enclos !", "success")
+        Services.DataManager.AddStat(player, "Delivers", 1)
+        Services.DataManager.MarkSpeciesSeen(player, data.SpeciesId)
         Services.RanchService.OnAnimalChanged(player)
         return true
 end

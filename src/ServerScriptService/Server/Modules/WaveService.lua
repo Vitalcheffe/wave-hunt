@@ -86,6 +86,7 @@ local function applyPassEffects(player: Player, reward: number)
                 return
         end
         if Services.MapService.IsInRefuge(root.Position) then
+                Services.DataManager.AddStat(player, "WaveSurvived", 1)
                 if reward > 0 then
                         local carried = Services.CaptureService.IsCarrying(player)
                         if carried then

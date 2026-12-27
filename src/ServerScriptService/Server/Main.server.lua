@@ -12,6 +12,7 @@ local Modules = ServerScriptService:WaitForChild("Server"):WaitForChild("Modules
 
 local RemoteService = require(Modules:WaitForChild("RemoteService"))
 local DataManager = require(Modules:WaitForChild("DataManager"))
+local EventHub = require(Modules:WaitForChild("EventHub"))
 local MapService = require(Modules:WaitForChild("MapService"))
 local LeaderboardService = require(Modules:WaitForChild("LeaderboardService"))
 local SpeciesService = require(Modules:WaitForChild("SpeciesService"))
@@ -31,6 +32,7 @@ local Services: { [string]: any } = {}
 local function initAll()
         RemoteService.Init(remotesFolder)
         Services.RemoteService = RemoteService
+        Services.EventHub = EventHub
         Services.DataManager = DataManager
         Services.MapService = MapService
         Services.SpeciesService = SpeciesService
@@ -113,6 +115,7 @@ local function onPlayerAdded(player: Player)
                                 chosen.SignLabel.TextColor3 = Config.Theme.Primary
                                 RanchService.RebuildFence(player)
                                 RemoteService.Notify(player, "Ranch attribue : RANCH " .. tostring(chosen.Index), "success")
+                                EventHub.Fire("ranch", player, { Event = "Claimed" })
                         end
         end)
 end

@@ -150,6 +150,7 @@ function TrainingService.DummyShot(player: Player)
         local tier = Config.Training[profile.TrainingLevel]
         local gain = Config.Range.DummyBaseGain * tier.Gain
         gain *= Config.Rebirth.RangeGainMult ^ profile.Rebirths
+        Services.DataManager.AddStat(player, "DummyHits", 1)
         TrainingService.AddHitRange(player, gain)
 end
 
