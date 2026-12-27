@@ -35,18 +35,21 @@ jobs:
           done
           echo "checked=$total syntax_failures=$fails"
           test "$fails" -eq 0
-      - uses: Roblox/setup-rojo@v2
-        with:
-          rojo-version: 7.4.4
+      - name: Download Rojo 7.4.4 (Roblox/setup-rojo action is gone upstream)
+        run: |
+          curl -sL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.4.4/rojo-7.4.4-linux-x86_64.zip
+          unzip -o -q rojo.zip -d rojo-bin
+          chmod +x rojo-bin/rojo
+          ./rojo-bin/rojo --version
       - name: Rojo build (place file compiles)
-        run: rojo build -o dist/wave-hunt.rbxlx
+        run: ./rojo-bin/rojo build -o dist/wave-hunt.rbxlx
       - name: Roblox API type gate (luau-lsp analyze + official defs)
         run: |
           curl -sL -o luau-lsp.zip https://github.com/JohnnyMorganz/luau-lsp/releases/latest/download/luau-lsp-linux-x86_64.zip
           unzip -o -q luau-lsp.zip -d luau-bin
           chmod +x luau-bin/luau-lsp
           curl -sL -o tools/globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
-          rojo sourcemap default.project.json -o sourcemap.json
+          ./rojo-bin/rojo sourcemap default.project.json -o sourcemap.json
           python tools/typecheck_gate.py --analyzer luau-bin/luau-lsp --defs tools/globalTypes.d.luau
       - name: Headless gameplay harness (simulated multiplayer)
         run: |
