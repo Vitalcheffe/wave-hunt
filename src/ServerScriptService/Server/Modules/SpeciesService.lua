@@ -1,14 +1,21 @@
 --!strict
--- WAVE HUNT — SpeciesService: wild spawning, procedural creature builds,
--- wandering, billboards, mystery crates, wave sweeps.
--- One Heartbeat loop steps every wild animal (anchored, CFrame-animated).
+-- WAVE HUNT — SpeciesService: wild spawning, wandering, billboards, mystery
+-- crates, wave sweeps. Creature LOOKS are delegated to CreatureRecipes
+-- (rich recipes per archetype + one signature per species Id, <= 22 parts).
+-- One Heartbeat loop steps every wild animal (anchored, CFrame-animated):
+--   * wander motion runs every frame (PivotTo on the ground pivot + gentle bob)
+--   * limb/segment/pulse animation runs at 8 Hz via a time accumulator in this
+--     same loop (no per-creature timers), only for animals within ~150 studs
+--     of at least one player; aura dust emitters are gated at 80 studs.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+local CreatureRecipes = require(script.Parent:WaitForChild("CreatureRecipes"))
 
 local SpeciesService = {}
 
@@ -22,96 +29,11 @@ local zoneRosters: { [number]: { { [string]: any } } } = {}
 
 local World: { [string]: any }
 
---------------------------------------------------------------------
--- Creature builder (archetypes, chunky flat-color low-poly)
---------------------------------------------------------------------
-
-local function buildCreature(species: { [string]: any }, scale: number): Model
-        local model = Util.Make("Model", { Name = species.Name })
-        local bodyColor = species.Body
-        local accent = species.Accent
-        local arch = species.Archetype
-        local s = scale
-
-        local function part(name: string, size: Vector3, color: Color3, pos: Vector3, material: Enum.Material?): Part
-                local p = Util.Make("Part", {
-                        Name = name,
-                        Size = size,
-                        Color = color,
-                        Material = material or Enum.Material.SmoothPlastic,
-                        Anchored = true,
-                        CanCollide = false,
-                        TopSurface = Enum.SurfaceType.Smooth,
-                        BottomSurface = Enum.SurfaceType.Smooth,
-                        Parent = model,
-                })
-                p.Position = pos
-                return p
-        end
-
-        local primary: Part
-        if arch == "Quad" then
-                primary = part("Body", Vector3.new(6 * s, 4.5 * s, 9 * s), bodyColor, Vector3.new(0, 4 * s, 0))
-                part("Head", Vector3.new(4 * s, 4 * s, 4 * s), bodyColor, Vector3.new(0, 6.5 * s, 5.5 * s))
-                part("Snout", Vector3.new(2 * s, 1.6 * s, 1.6 * s), accent, Vector3.new(0, 5.8 * s, 7.3 * s))
-                part("EyeL", Vector3.new(0.7 * s, 0.7 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(-1.3 * s, 7 * s, 7.3 * s))
-                part("EyeR", Vector3.new(0.7 * s, 0.7 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(1.3 * s, 7 * s, 7.3 * s))
-                part("EarL", Vector3.new(1.1 * s, 1.3 * s, 0.6 * s), accent, Vector3.new(-1.5 * s, 9 * s, 5 * s))
-                part("EarR", Vector3.new(1.1 * s, 1.3 * s, 0.6 * s), accent, Vector3.new(1.5 * s, 9 * s, 5 * s))
-                part("HornL", Vector3.new(0.9 * s, 2.2 * s, 0.9 * s), accent, Vector3.new(-1.4 * s, 9.6 * s, 6.2 * s))
-                part("HornR", Vector3.new(0.9 * s, 2.2 * s, 0.9 * s), accent, Vector3.new(1.4 * s, 9.6 * s, 6.2 * s))
-                part("Tail", Vector3.new(1.2 * s, 1.2 * s, 3 * s), accent, Vector3.new(0, 5 * s, -5.4 * s))
-                for _, legPos in ipairs({ { -2, -3 }, { 2, -3 }, { -2, 3 }, { 2, 3 } }) do
-                        part("Leg", Vector3.new(1.6 * s, 2 * s, 1.6 * s), accent, Vector3.new(legPos[1] * s, 1 * s, legPos[2] * s))
-                end
-        elseif arch == "Biped" then
-                primary = part("Body", Vector3.new(5 * s, 7 * s, 4 * s), bodyColor, Vector3.new(0, 7 * s, 0))
-                part("Head", Vector3.new(4 * s, 3.6 * s, 4 * s), bodyColor, Vector3.new(0, 11.5 * s, 0))
-                part("Face", Vector3.new(2.8 * s, 1.4 * s, 0.5 * s), accent, Vector3.new(0, 11.4 * s, 2.1 * s))
-                part("EyeL", Vector3.new(0.7 * s, 0.7 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(-1.1 * s, 12 * s, 2.1 * s))
-                part("EyeR", Vector3.new(0.7 * s, 0.7 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(1.1 * s, 12 * s, 2.1 * s))
-                part("ArmL", Vector3.new(1.6 * s, 5.5 * s, 1.6 * s), accent, Vector3.new(-3.4 * s, 7.5 * s, 0))
-                part("ArmR", Vector3.new(1.6 * s, 5.5 * s, 1.6 * s), accent, Vector3.new(3.4 * s, 7.5 * s, 0))
-                part("LegL", Vector3.new(2 * s, 3.6 * s, 2 * s), accent, Vector3.new(-1.6 * s, 1.8 * s, 0))
-                part("LegR", Vector3.new(2 * s, 3.6 * s, 2 * s), accent, Vector3.new(1.6 * s, 1.8 * s, 0))
-        elseif arch == "Serpent" then
-                primary = part("Head", Vector3.new(3.4 * s, 3.4 * s, 4.6 * s), bodyColor, Vector3.new(0, 2.4 * s, 4 * s))
-                part("EyeL", Vector3.new(0.6 * s, 0.6 * s, 0.4 * s), Color3.fromRGB(220, 70, 70), Vector3.new(-1.2 * s, 3.2 * s, 6.1 * s))
-                part("EyeR", Vector3.new(0.6 * s, 0.6 * s, 0.4 * s), Color3.fromRGB(220, 70, 70), Vector3.new(1.2 * s, 3.2 * s, 6.1 * s))
-                for i = 1, 5 do
-                        local seg = 3.2 - i * 0.35
-                        local segColor = bodyColor
-                        if i % 2 == 0 then
-                                segColor = accent
-                        end
-                        part("Seg" .. i, Vector3.new(seg * s, seg * s, 3.2 * s), segColor, Vector3.new(0, 1.8 * s, 1.6 * s - i * 3 * s))
-                end
-                part("Tongue", Vector3.new(0.5 * s, 0.5 * s, 1.6 * s), Color3.fromRGB(220, 90, 90), Vector3.new(0, 2.2 * s, 6.8 * s))
-        elseif arch == "Bird" then
-                primary = part("Body", Vector3.new(3.4 * s, 3.6 * s, 5 * s), bodyColor, Vector3.new(0, 4 * s, 0))
-                part("Head", Vector3.new(2.6 * s, 2.6 * s, 2.6 * s), bodyColor, Vector3.new(0, 6.4 * s, 2.4 * s))
-                part("Beak", Vector3.new(1 * s, 1 * s, 2.2 * s), accent, Vector3.new(0, 6.4 * s, 4.4 * s))
-                part("EyeL", Vector3.new(0.5 * s, 0.5 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(-1.1 * s, 6.9 * s, 3.5 * s))
-                part("EyeR", Vector3.new(0.5 * s, 0.5 * s, 0.4 * s), Color3.fromRGB(30, 30, 35), Vector3.new(1.1 * s, 6.9 * s, 3.5 * s))
-                part("WingL", Vector3.new(0.7 * s, 2.4 * s, 4 * s), accent, Vector3.new(-2.2 * s, 4.6 * s, 0))
-                part("WingR", Vector3.new(0.7 * s, 2.4 * s, 4 * s), accent, Vector3.new(2.2 * s, 4.6 * s, 0))
-                part("LegL", Vector3.new(0.7 * s, 2.2 * s, 0.7 * s), accent, Vector3.new(-0.9 * s, 1.1 * s, 0))
-                part("LegR", Vector3.new(0.7 * s, 2.2 * s, 0.7 * s), accent, Vector3.new(0.9 * s, 1.1 * s, 0))
-                part("TailFeather", Vector3.new(1.6 * s, 0.7 * s, 3.2 * s), accent, Vector3.new(0, 4.2 * s, -3.8 * s))
-        else -- Blob
-                primary = part("Body", Vector3.new(7 * s, 5.5 * s, 7 * s), bodyColor, Vector3.new(0, 3.4 * s, 0))
-                part("EyeL", Vector3.new(1 * s, 1 * s, 0.4 * s), Color3.fromRGB(25, 25, 30), Vector3.new(-1.6 * s, 4.6 * s, 3.6 * s))
-                part("EyeR", Vector3.new(1 * s, 1 * s, 0.4 * s), Color3.fromRGB(25, 25, 30), Vector3.new(1.6 * s, 4.6 * s, 3.6 * s))
-                part("Mouth", Vector3.new(2.4 * s, 0.8 * s, 0.4 * s), accent, Vector3.new(0, 3 * s, 3.6 * s))
-                for i = 1, 6 do
-                        local angle = math.rad(i * 60)
-                        part("Tentacle", Vector3.new(1 * s, 3.6 * s, 1 * s), accent, Vector3.new(math.cos(angle) * 3.2 * s, 0.9 * s, math.sin(angle) * 3.2 * s))
-                end
-        end
-
-        model.PrimaryPart = primary
-        return model
-end
+-- integrated server-side animation tuning
+local TAU = math.pi * 2
+local ANIM_INTERVAL = 0.125 -- 8 Hz accumulator (limbs, sways, pulse)
+local NEAR_DIST = 150 -- limb animation only near players
+local animAcc = 0
 
 --------------------------------------------------------------------
 -- Billboards
@@ -173,20 +95,23 @@ local function spawnAnimal(zoneIndex: number)
                 table.insert(weights, rarityWeight)
         end
         local species = roster[Util.WeightedPick(weights)]
-        local scale = 0.9 + math.random() * 0.3
+        -- species.Scale finally drives the silhouette (girafe, mammouth, kraken...)
+        local scale = (species.Scale or 1) * (0.9 + math.random() * 0.3)
 
         local zoneStart = (zoneIndex - 1) * Config.Game.ZoneLength
         local position = Vector3.new(
                 (math.random() - 0.5) * (Config.Game.CorridorWidth - 40),
-                1,
+                0.55, -- corridor floor top is Y 0.5: recipes pivot creatures at their feet
                 zoneStart + 12 + math.random() * (Config.Game.ZoneLength - 24)
         )
 
-        local model = buildCreature(species, scale)
+        local anim: { [string]: any } = {}
+        local model = CreatureRecipes.Build(species, scale, anim)
         model.Parent = World.Folder
         model:SetAttribute("AnimalId", nextId)
         model:SetAttribute("Kind", "Animal")
-        model:PivotTo(CFrame.lookAt(position, position + Vector3.new(0, 0, -1)))
+        local spawnCFrame = CFrame.lookAt(position, position + Vector3.new(0, 0, -1))
+        model:PivotTo(spawnCFrame)
 
         local animal = {
                 Id = nextId,
@@ -196,6 +121,8 @@ local function spawnAnimal(zoneIndex: number)
                 Zone = zoneIndex,
                 Home = position,
                 Target = position,
+                BasePivot = spawnCFrame,
+                Anim = anim,
                 NextMoveAt = 0,
                 Dead = false,
         }
@@ -233,6 +160,53 @@ local function buildMysteryCrate(zoneIndex: number): { [string]: any }
                 Position = position + Vector3.new(0, 3.4, 0),
                 Parent = model,
         })
+
+        -- engraved rings on both side faces (8 thin segments each)
+        local crateDark = Config.Theme.MysteryCrate:Lerp(Color3.new(0, 0, 0), 0.45)
+        for _, face in ipairs({ -1, 1 }) do
+                for i = 1, 8 do
+                        local a = math.rad(i * 45)
+                        local radius = 2.15
+                        Util.Make("Part", {
+                                Name = "Ring",
+                                Size = Vector3.new(1.7, 0.28, 0.14),
+                                Color = crateDark,
+                                Material = Enum.Material.SmoothPlastic,
+                                Anchored = true,
+                                CanCollide = false,
+                                CFrame = CFrame.new(
+                                        position.X + math.cos(a) * radius,
+                                        position.Y + math.sin(a) * radius,
+                                        position.Z + face * 3.07
+                                ) * CFrame.Angles(0, 0, a + math.pi / 2),
+                                Parent = model,
+                        })
+                end
+        end
+
+        -- soft violet dust drifting above the lid (deliberately NOT flashy neon)
+        local dustPoint = Util.Make("Attachment", {
+                Name = "MysteryPoint",
+                Position = Vector3.new(0, 4.4, 0),
+                Parent = crate,
+        })
+        Util.Make("ParticleEmitter", {
+                Name = "MysteryDust",
+                Rate = 4,
+                Lifetime = NumberRange.new(1.5, 2.6),
+                Speed = NumberRange.new(0.4, 1.0),
+                SpreadAngle = Vector2.new(18, 18),
+                EmissionDirection = Enum.NormalId.Top,
+                Acceleration = Vector3.new(0, 0.5, 0),
+                Size = NumberSequence.new(0.5, 0),
+                Transparency = NumberSequence.new(0.5, 1),
+                Color = ColorSequence.new(Config.Theme.MysteryCrate),
+                LightEmission = 0.2,
+                LightInfluence = 1,
+                RotSpeed = NumberRange.new(-30, 30),
+                Parent = dustPoint,
+        })
+
         model.PrimaryPart = crate
         model.Parent = World.Folder
         model:SetAttribute("AnimalId", nextId)
@@ -252,7 +226,7 @@ local function buildMysteryCrate(zoneIndex: number): { [string]: any }
         animals[animal.Id] = animal
         local billboard = Util.Make("BillboardGui", {
                 Name = "Info",
-                Size = UDim2.new(0, 160, 0, 30),
+                Size = UDim2.new(0, 170, 0, 34),
                 StudsOffset = Vector3.new(0, 6, 0),
                 AlwaysOnTop = false,
                 MaxDistance = 400,
@@ -261,14 +235,96 @@ local function buildMysteryCrate(zoneIndex: number): { [string]: any }
         Util.Make("TextLabel", {
                 Size = UDim2.new(1, 0, 1, 0),
                 BackgroundTransparency = 1,
-                Text = "? MYSTERE ?",
-                TextColor3 = Config.Theme.MysteryCrate,
+                Text = "MYSTÈRE",
+                TextColor3 = Color3.fromRGB(222, 200, 240),
+                TextStrokeColor3 = crateDark,
+                TextStrokeTransparency = 0.2,
                 TextScaled = true,
                 Font = Enum.Font.GothamBold,
-                TextStrokeTransparency = 0.3,
                 Parent = billboard,
         })
         return animal
+end
+
+--------------------------------------------------------------------
+-- Integrated creature animation (8 Hz, inside the movement loop)
+--------------------------------------------------------------------
+
+local function stepAnimations(now: number)
+        local roots: { Vector3 } = {}
+        for _, player in ipairs(Players:GetPlayers()) do
+                local character = player.Character
+                if character then
+                        local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+                        if root then
+                                table.insert(roots, root.Position)
+                        end
+                end
+        end
+        for _, animal in pairs(animals) do
+                if not animal.Dead and animal.Kind == "Animal" then
+                        local anim = animal.Anim
+                        if anim then
+                                local pivot = animal.Model:GetPivot()
+                                local dist = math.huge
+                                for _, rootPos in ipairs(roots) do
+                                        local d = (rootPos - pivot.Position).Magnitude
+                                        if d < dist then
+                                                dist = d
+                                        end
+                                end
+                                if dist <= NEAR_DIST then
+                                        for _, limb in ipairs(anim.Limbs or {}) do
+                                                local amp = limb.AmpWalk
+                                                if not animal.Walking then
+                                                        amp = limb.AmpIdle
+                                                end
+                                                local a = math.sin(now * limb.Freq * TAU + limb.Phase) * amp
+                                                if limb.Axis == "Z" then
+                                                        limb.Part.CFrame = pivot * limb.Hip * CFrame.Angles(0, 0, a) * limb.HipInv * limb.Off
+                                                elseif limb.Axis == "Y" then
+                                                        limb.Part.CFrame = pivot * limb.Hip * CFrame.Angles(0, a, 0) * limb.HipInv * limb.Off
+                                                else
+                                                        limb.Part.CFrame = pivot * limb.Hip * CFrame.Angles(a, 0, 0) * limb.HipInv * limb.Off
+                                                end
+                                        end
+                                        for _, sway in ipairs(anim.Sways or {}) do
+                                                local d = math.sin(now * sway.Freq * TAU + sway.Phase) * sway.Amp
+                                                sway.Part.CFrame = pivot * (
+                                                        CFrame.new(
+                                                                sway.Pos.X + sway.Dir.X * d,
+                                                                sway.Pos.Y + sway.Dir.Y * d,
+                                                                sway.Pos.Z + sway.Dir.Z * d
+                                                        ) * sway.Rot
+                                                )
+                                        end
+                                        local pulse = anim.Pulse
+                                        if pulse then
+                                                pulse.Part.Size = pulse.Base * (1 + math.sin(now * pulse.Freq * TAU) * 0.05)
+                                        end
+                                end
+                                -- aura dust stays discreet: emitted only when a player is close
+                                for _, entry in ipairs(anim.Emitters or {}) do
+                                        local shouldEmit = dist <= entry.MaxDist
+                                        if entry.Emitter.Enabled ~= shouldEmit then
+                                                entry.Emitter.Enabled = shouldEmit
+                                        end
+                                end
+                        end
+                end
+        end
+end
+
+local function bobFor(animal: { [string]: any }, now: number): number
+        local anim = animal.Anim
+        if not anim or not anim.Bob then
+                return 0
+        end
+        local bob = anim.Bob
+        if animal.Walking then
+                return math.sin(now * bob.WalkFreq * TAU) * bob.WalkAmp
+        end
+        return math.sin(now * bob.IdleFreq * TAU) * bob.IdleAmp
 end
 
 --------------------------------------------------------------------
@@ -289,18 +345,77 @@ local function stepAnimals(dt: number)
                                         animal.Target = animal.Home + Vector3.new(math.cos(angle) * dist, 0, math.sin(angle) * dist)
                                         animal.Walking = true
                                 end
-                                local pivot = animal.Model:GetPivot()
-                                local toTarget = (animal.Target - pivot.Position) * Vector3.new(1, 0, 1)
+                                local base = animal.BasePivot :: CFrame
+                                local toTarget = (animal.Target - base.Position) * Vector3.new(1, 0, 1)
                                 if toTarget.Magnitude <= 0.8 then
                                         animal.Walking = false
                                         animal.NextMoveAt = now + 1.5 + math.random() * 2.5
                                 else
                                         local dir = toTarget.Unit
                                         local step = math.min(Config.Game.WildWalkSpeed * dt, toTarget.Magnitude)
-                                        local newPos = pivot.Position + dir * step
-                                        animal.Model:PivotTo(CFrame.lookAt(newPos, newPos + dir))
+                                        local newPos = base.Position + dir * step
+                                        animal.BasePivot = CFrame.lookAt(newPos, newPos + dir)
                                 end
+                                -- one PivotTo per frame carries wander + gentle bob together
+                                animal.Model:PivotTo((animal.BasePivot :: CFrame) * CFrame.new(0, bobFor(animal, now), 0))
                         end
+                end
+        end
+        animAcc = math.min(animAcc + dt, ANIM_INTERVAL * 2) -- clamp long hitches
+        while animAcc >= ANIM_INTERVAL do
+                animAcc -= ANIM_INTERVAL
+                stepAnimations(now)
+        end
+end
+
+--------------------------------------------------------------------
+-- Material skin (shared with CaptureService for caught creatures)
+--------------------------------------------------------------------
+
+-- Standard (idx 1) keeps the original smooth colors; the other factors
+-- restyle every part of the model.
+function SpeciesService.ApplyMaterial(model: Model, materialIdx: number?)
+        local idx = materialIdx or 1
+        if idx <= 1 then
+                return
+        end
+        local theme = Config.Theme
+        for _, p in ipairs(model:GetDescendants()) do
+                if p:IsA("BasePart") then
+                        if idx == 2 then
+                                p.Material = Enum.Material.Metal
+                                p.Color = theme.MaterialSilver
+                                p.Reflectance = 0.35
+                        elseif idx == 3 then
+                                p.Material = Enum.Material.Metal
+                                p.Color = theme.MaterialGold
+                                p.Reflectance = 0.5
+                        elseif idx == 4 then
+                                p.Material = Enum.Material.Glass
+                                p.Color = theme.MaterialRuby
+                                p.Transparency = 0.15
+                        elseif idx == 5 then
+                                p.Material = Enum.Material.ForceField
+                                p.Color = theme.MaterialPrism
+                        end
+                end
+        end
+        if idx == 5 and model.PrimaryPart then
+                local primary = model.PrimaryPart :: BasePart
+                if not primary:FindFirstChild("PrismSparks") then
+                        Util.Make("ParticleEmitter", {
+                                Name = "PrismSparks",
+                                Rate = 3,
+                                Lifetime = NumberRange.new(0.6, 1.2),
+                                Speed = NumberRange.new(0.5, 1.5),
+                                SpreadAngle = Vector2.new(180, 180),
+                                Size = NumberSequence.new(0.35, 0),
+                                Transparency = NumberSequence.new(0.3, 1),
+                                Color = ColorSequence.new(theme.MaterialPrism),
+                                LightEmission = 0.6,
+                                LightInfluence = 0.4,
+                                Parent = primary,
+                        })
                 end
         end
 end
@@ -337,7 +452,7 @@ end
 --------------------------------------------------------------------
 
 function SpeciesService.BuildCreatureFor(species: { [string]: any }, scale: number): Model
-        return buildCreature(species, scale)
+        return CreatureRecipes.Build(species, scale, nil)
 end
 
 function SpeciesService.GetAnimal(id: number): { [string]: any }

@@ -24,6 +24,8 @@ local TrainingService = require(Modules:WaitForChild("TrainingService"))
 local UpgradeService = require(Modules:WaitForChild("UpgradeService"))
 local RebirthService = require(Modules:WaitForChild("RebirthService"))
 local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
+local SecurityService = require(Modules:WaitForChild("SecurityService"))
+local QuestService = require(Modules:WaitForChild("QuestService"))
 
 local remotesFolder = ReplicatedStorage:WaitForChild("Remotes")
 
@@ -45,6 +47,8 @@ local function initAll()
         Services.RebirthService = RebirthService
         Services.MonetizationService = MonetizationService
         Services.LeaderboardService = LeaderboardService
+        Services.SecurityService = SecurityService
+        Services.QuestService = QuestService
 
         DataManager.Init()
         MapService.Init()
@@ -58,6 +62,8 @@ local function initAll()
         UpgradeService.Init(Services)
         RebirthService.Init(Services)
         MonetizationService.Init(Services)
+        SecurityService.Init(Services)
+        QuestService.Init(Services)
 
         DataManager.Start()
         SpeciesService.Start()
@@ -65,6 +71,8 @@ local function initAll()
         RanchService.Start()
         TrainingService.Start()
         LeaderboardService.Start()
+        SecurityService.Start()
+        QuestService.Start()
 end
 
 initAll()

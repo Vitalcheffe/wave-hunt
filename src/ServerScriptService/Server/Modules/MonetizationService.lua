@@ -59,7 +59,23 @@ end
 --------------------------------------------------------------------
 
 function MonetizationService.IsPotionActive(player: Player): boolean
-        return (potionUntil[player.UserId] or 0) > os.clock()
+        -- single source of truth: profile.LuckPotionUntil (session-scoped);
+        -- legacy internal table kept for receipts processed before profile load
+        local profile = Services.DataManager.GetProfile(player)
+        local profileUntil = profile and profile.LuckPotionUntil or 0
+        local until_ = math.max(profileUntil, potionUntil[player.UserId] or 0)
+        return until_ > os.clock()
+end
+
+-- Grants a luck potion: unified entry point for receipts, codes, quests,
+-- achievements, streaks and the tutorial.
+function MonetizationService.ApplyPotion(player: Player, minutes: number)
+        local until_ = os.clock() + minutes * 60
+        potionUntil[player.UserId] = until_
+        local profile = Services.DataManager.GetProfile(player)
+        if profile then
+                profile.LuckPotionUntil = until_
+        end
 end
 
 function MonetizationService.GetLuckMult(player: Player): number
@@ -141,7 +157,7 @@ local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
                 Services.DataManager.AddCash(player, amount)
                 Services.RemoteService.Notify(player, "+" .. Util.Short(amount) .. " $ !", "success")
         elseif matched == "LuckyPotion" then
-                potionUntil[player.UserId] = os.clock() + Config.DevProductRewards.LuckyPotion.Minutes * 60
+                MonetizationService.ApplyPotion(player, Config.DevProductRewards.LuckyPotion.Minutes)
                 Services.RemoteService.Notify(player, "Potion de chance active !", "success")
         end
         return Enum.ProductPurchaseDecision.PurchaseGranted
@@ -196,7 +212,7 @@ local function onClaimCode(player: Player, rawCode: any): any
                 Services.DataManager.AddCash(player, def.Amount)
                 Services.RemoteService.Notify(player, "Code active : +" .. Util.Short(def.Amount) .. " $ !", "success")
         elseif def.Kind == "LuckPotion" then
-                potionUntil[player.UserId] = os.clock() + def.Minutes * 60
+                MonetizationService.ApplyPotion(player, def.Minutes)
                 Services.RemoteService.Notify(player, "Code active : x2 chance pendant " .. tostring(def.Minutes) .. " min !", "success")
         end
         return { Ok = true, Kind = def.Kind }

@@ -1,5 +1,17 @@
 --!strict
 -- WAVE HUNT — RemoteService: creates every remote, throttles fire, exposes handlers.
+--
+-- RemoteFunction handlers are exposed through a transparent PROXY table:
+-- assigning `RemoteService.Function(name).OnServerInvoke = handler` installs a
+-- handler wrapped with the security guard (SecurityService.CanCall token bucket).
+-- Every other proxy read/write forwards to the real RemoteFunction, so services
+-- keep their exact API (.Name, .OnServerInvoke, ...).
+--
+-- COMPAT / ORDERING: RemoteService.Init runs BEFORE SecurityService is wired by
+-- Main, so RemoteService must NOT require SecurityService (circular dependency +
+-- ordering). The guard is injected instead: SecurityService.Init calls
+-- RemoteService.SetGuard(SecurityService.CanCall). No guard set (or nil) =
+-- passthrough, 100% legacy behavior.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -16,6 +28,30 @@ local remotes: { [string]: RBXScriptSignal | RemoteEvent | RemoteFunction } = {}
 local fireStamps: { [number]: number } = {}
 local statsStamps: { [number]: number } = {}
 local rebirthStamps: { [number]: number } = {}
+
+-- Security guard injection point (set by SecurityService.Init, see header).
+-- Signature: fn(player, remoteName) -> allowed; nil = passthrough.
+local guard: ((player: Player, remoteName: string) -> boolean)? = nil
+
+function RemoteService.SetGuard(fn: ((player: Player, remoteName: string) -> boolean)?)
+        guard = fn
+end
+
+-- Wraps an RF handler: rate-limited players get nil (no response, docs contract).
+-- No pcall around the handler: services own their error handling, the wrapper
+-- swallows nothing except the rate limit (remote name travels with the guard).
+local function guardedInvoke(remoteName: string, handler: any)
+        return function(player: Player, ...)
+                local check = guard
+                if check then
+                        local allowed = check(player, remoteName)
+                        if not allowed then
+                                return nil
+                        end
+                end
+                return handler(player, ...)
+        end
+end
 
 function RemoteService.Init(parent: Instance)
         folder = parent :: Folder
@@ -42,14 +78,36 @@ function RemoteService.Get(remoteName: string): RemoteEvent | RemoteFunction
         return remotes[remoteName] :: any
 end
 
-function RemoteService.Event(remoteName: string): RBXScriptSignal
+function RemoteService.Event(remoteName: string): RemoteEvent
         local r = remotes[remoteName] :: any
-        return r.OnServerEvent :: RBXScriptSignal
+        return r :: RemoteEvent
 end
 
+-- Proxy over the real RemoteFunction: keeps the exact legacy call pattern
+-- `RemoteService.Function(name).OnServerInvoke = handler` while transparently
+-- rate-limiting the installed handler. Other keys read/write through.
 function RemoteService.Function(remoteName: string): any
-        local r = remotes[remoteName] :: any
-        return r :: any
+        local real = remotes[remoteName] :: any
+        if not real then
+                return nil
+        end
+        if not real:IsA("RemoteFunction") then
+                return real
+        end
+        local proxy: { [any]: any } = {}
+        setmetatable(proxy, {
+                __index = function(_t: any, key: any): any
+                        return real[key]
+                end,
+                __newindex = function(_t: any, key: any, value: any)
+                        if key == "OnServerInvoke" then
+                                real.OnServerInvoke = guardedInvoke(remoteName, value)
+                        else
+                                real[key] = value
+                        end
+                end,
+        })
+        return proxy
 end
 
 -- Throttles ----------------------------------------------------------------

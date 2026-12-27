@@ -36,35 +36,7 @@ local function buildCatchModel(data: { [string]: any }): Model
         local sizeMult = Config.Sizes[data.SizeIdx].Mult
         local scale = 0.55 + math.log10(sizeMult + 1) * 0.22
         local model = Services.SpeciesService.BuildCreatureFor(species, scale)
-        if data.MaterialIdx == 2 then
-                for _, p in ipairs(model:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                                p.Material = Enum.Material.Metal
-                                p.Color = Config.Theme.MaterialSilver
-                        end
-                end
-        elseif data.MaterialIdx == 3 then
-                for _, p in ipairs(model:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                                p.Material = Enum.Material.Metal
-                                p.Color = Config.Theme.MaterialGold
-                        end
-                end
-        elseif data.MaterialIdx == 4 then
-                for _, p in ipairs(model:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                                p.Material = Enum.Material.Glass
-                                p.Color = Config.Theme.MaterialRuby
-                        end
-                end
-        elseif data.MaterialIdx == 5 then
-                for _, p in ipairs(model:GetDescendants()) do
-                        if p:IsA("BasePart") then
-                                p.Material = Enum.Material.ForceField
-                                p.Color = Config.Theme.MaterialPrism
-                        end
-                end
-        end
+        Services.SpeciesService.ApplyMaterial(model, data.MaterialIdx)
         return model
 end
 

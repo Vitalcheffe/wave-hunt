@@ -126,6 +126,7 @@ function TrainingService.AddHitRange(player: Player, amount: number)
                 gain *= 2
         end
         profile.Range += gain
+        Services.DataManager.AddStat(player, "RangeReached", profile.Range)
         local stats = player:FindFirstChild("leaderstats")
         if stats then
                 local range = stats:FindFirstChild("Range")
