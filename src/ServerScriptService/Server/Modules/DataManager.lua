@@ -29,6 +29,7 @@ local function newProfile(): { [string]: any }
                 CurrentWeapon = 1,
                 Animals = {},
                 RanchIndex = 0,
+                CodesUsed = {},
                 LuckPotionUntil = 0,
                 FreeChestAt = 0,
                 Cash = Config.Economy.StartingCash,
@@ -95,6 +96,12 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                         table.insert(weapons, id)
                 end
         end
+        local codesUsed = {}
+        for code, _used in pairs(profile.CodesUsed) do
+                if _used then
+                        table.insert(codesUsed, code)
+                end
+        end
         return {
                 Range = profile.Range,
                 Rebirths = profile.Rebirths,
@@ -106,6 +113,7 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                 CurrentWeapon = profile.CurrentWeapon,
                 Animals = animals,
                 RanchIndex = profile.RanchIndex,
+                CodesUsed = codesUsed,
                 LuckPotionUntil = profile.LuckPotionUntil,
                 FreeChestAt = profile.FreeChestAt,
                 Cash = profile.Cash,
@@ -172,6 +180,13 @@ local function deserialize(data: { [string]: any }?): { [string]: any }
         end
         if type(data.RanchIndex) == "number" then
                 profile.RanchIndex = Util.Clamp(math.floor(data.RanchIndex), 0, Config.Game.RanchCount)
+        end
+        if type(data.CodesUsed) == "table" then
+                for _, code in ipairs(data.CodesUsed) do
+                        if type(code) == "string" and Config.Codes[code] then
+                                profile.CodesUsed[code] = true
+                        end
+                end
         end
         if type(data.LuckPotionUntil) == "number" then
                 profile.LuckPotionUntil = 0 -- potions never persist

@@ -132,7 +132,7 @@ local function processReceipt(receiptInfo): Enum.ProductPurchaseDecision
         end
         if not matched then
                 -- unmatched product: grant a default cash pack so receipts never void
-                Services.DataManager.AddCash(player, 5000 * 2 ^ profile.Rebirths)
+                Services.DataManager.AddCash(player, Config.DevProductRewards.CashPack1.Amount * 2 ^ profile.Rebirths)
                 return Enum.ProductPurchaseDecision.PurchaseGranted
         end
 
@@ -171,6 +171,38 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Playe
 end)
 
 --------------------------------------------------------------------
+-- Weekly codes (one redemption per player, persisted as profile.CodesUsed)
+--------------------------------------------------------------------
+
+local function onClaimCode(player: Player, rawCode: any): any
+        local profile = Services.DataManager.GetProfile(player)
+        if not profile then
+                return { Ok = false, Err = "NO_PROFILE" }
+        end
+        if type(rawCode) ~= "string" then
+                return { Ok = false, Err = "FORMAT" }
+        end
+        local trimmed = string.gsub(rawCode, "%s", "")
+        local code = string.upper(trimmed)
+        local def = Config.Codes[code]
+        if not def then
+                return { Ok = false, Err = "UNKNOWN" }
+        end
+        if profile.CodesUsed[code] then
+                return { Ok = false, Err = "ALREADY" }
+        end
+        profile.CodesUsed[code] = true
+        if def.Kind == "Cash" then
+                Services.DataManager.AddCash(player, def.Amount)
+                Services.RemoteService.Notify(player, "Code active : +" .. Util.Short(def.Amount) .. " $ !", "success")
+        elseif def.Kind == "LuckPotion" then
+                potionUntil[player.UserId] = os.clock() + def.Minutes * 60
+                Services.RemoteService.Notify(player, "Code active : x2 chance pendant " .. tostring(def.Minutes) .. " min !", "success")
+        end
+        return { Ok = true, Kind = def.Kind }
+end
+
+--------------------------------------------------------------------
 -- Init
 --------------------------------------------------------------------
 
@@ -184,6 +216,7 @@ function MonetizationService.Init(services: { [string]: any })
         if world.FreeChestPad then
                 world.FreeChestPad.Touched:Connect(onChestTouched)
         end
+        Services.RemoteService.Function(Config.Remotes.RF_ClaimCode).OnServerInvoke = onClaimCode
         MarketplaceService.ProcessReceipt = processReceipt
 end
 

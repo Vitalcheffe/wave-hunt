@@ -70,6 +70,7 @@ DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose 
 | RF_SetWeapon | RF | client | `weaponId` -> `{Ok, Err?}` |
 | RF_RanchAction | RF | client | `action: "Sell" \| "SellAll" \| "EquipBest"`, `animalIndex?` -> `{Ok, Err?}`. EquipBest: animals sorted by Value desc so the best fill the slots; surplus beyond slots auto-sold at SellRatio (RE_Notify) |
 | RF_Rebirth | RF | client | `nil` -> `{Ok, Err?}` |
+| RF_ClaimCode | RF | client | `code: string` -> `{Ok, Kind?}` ; Err `FORMAT`/`UNKNOWN`/`ALREADY` ; one use per code per player (`profile.CodesUsed`, persisted) |
 | RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` |
 | RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) |
 | RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone, Front, Speed}` — numbers/strings only; NO Color (client derives it from `Config.Wave.Types[Type].Color`) |

@@ -143,6 +143,7 @@ Noms fixés par `Config.Remotes`, créés par le serveur sous `ReplicatedStorage
 | `RF_SetWeapon` | RemoteFunction | client → serveur | équipe une arme possédée |
 | `RF_RanchAction` | RemoteFunction | client → serveur | vendre, tout vendre, équiper le meilleur |
 | `RF_Rebirth` | RemoteFunction | client → serveur | renaissance (throttle 1 s) |
+| `RF_ClaimCode` | RemoteFunction | client → serveur | code hebdo (une fois par joueur, persisté) |
 | `RE_Fire` | RemoteEvent | client → serveur | intention de tir `{TargetKind, TargetId, Distance}`, validée par le serveur (throttle 0,30 s) |
 | `RE_StatsUpdated` | RemoteEvent | serveur → client | push de stats (throttle 0,25 s) |
 | `RE_WaveUpdate` | RemoteEvent | serveur → client | phase, type, compte à rebours et position du front de vague |

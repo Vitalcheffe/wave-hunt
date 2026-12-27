@@ -353,15 +353,25 @@ Config.GamepassEffects = {
 }
 
 Config.DevProducts = {
-        CashPack1 = 0,      -- +5,000 cash
-        CashPack2 = 0,      -- +25,000 cash
+        CashPack1 = 0,      -- +100,000 cash (scaled to mid-game economy)
+        CashPack2 = 0,      -- +2,000,000 cash
         LuckyPotion = 0,    -- 10 min of x2 LUCK
 }
 
 Config.DevProductRewards = {
-        CashPack1 = { Kind = "Cash", Amount = 5000 },
-        CashPack2 = { Kind = "Cash", Amount = 25000 },
+        CashPack1 = { Kind = "Cash", Amount = 100000 },
+        CashPack2 = { Kind = "Cash", Amount = 2000000 },
         LuckyPotion = { Kind = "LuckPotion", Minutes = 10, Mult = 2 },
+}
+
+----------------------------------------------------------------------
+-- WEEKLY CODES (rotate this table weekly; one redemption per player)
+----------------------------------------------------------------------
+Config.Codes = {
+        ["BIENVENUE"] = { Kind = "Cash", Amount = 1500 },
+        ["WAVEHUNT"] = { Kind = "Cash", Amount = 5000 },
+        ["VAGUE"] = { Kind = "LuckPotion", Minutes = 5 },
+        ["CHASSEUR"] = { Kind = "Cash", Amount = 25000 },
 }
 
 ----------------------------------------------------------------------
@@ -423,6 +433,7 @@ Config.Remotes = {
         RF_SetWeapon = "RF_SetWeapon",
         RF_RanchAction = "RF_RanchAction",
         RF_Rebirth = "RF_Rebirth",
+        RF_ClaimCode = "RF_ClaimCode",
 
         RE_Fire = "RE_Fire",
         RE_StatsUpdated = "RE_StatsUpdated",
