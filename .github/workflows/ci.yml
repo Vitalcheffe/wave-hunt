@@ -40,3 +40,15 @@ jobs:
           rojo-version: 7.4.4
       - name: Rojo build (place file compiles)
         run: rojo build -o dist/wave-hunt.rbxlx
+      - name: Roblox API type gate (luau-lsp analyze + official defs)
+        run: |
+          curl -sL -o luau-lsp.zip https://github.com/JohnnyMorganz/luau-lsp/releases/latest/download/luau-lsp-linux-x86_64.zip
+          unzip -o -q luau-lsp.zip -d luau-bin
+          chmod +x luau-bin/luau-lsp
+          curl -sL -o tools/globalTypes.d.luau https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau
+          rojo sourcemap default.project.json -o sourcemap.json
+          python tools/typecheck_gate.py --analyzer luau-bin/luau-lsp --defs tools/globalTypes.d.luau
+      - name: Headless gameplay harness (simulated multiplayer)
+        run: |
+          python tools/build_harness.py
+          ./luau-bin/luau tools/harness/scenario.luau

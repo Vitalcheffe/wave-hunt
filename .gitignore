@@ -3,6 +3,11 @@
 *.rbxlx
 *.rbxl
 rojo.lock
+sourcemap.json
+luau-bin/
+luau.zip
+luau-lsp.zip
+tools/globalTypes.d.luau
 
 # OS
 .DS_Store
@@ -12,3 +17,5 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+# headless harness build output (generated from src/ by tools/build_harness.py)
+tools/harness/build/

@@ -304,7 +304,7 @@ local function runAmbienceLoop()
                 if not char then
                         continue
                 end
-                local root = char:FindFirstChild("HumanoidRootPart")
+                local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
                 if not root then
                         continue
                 end
