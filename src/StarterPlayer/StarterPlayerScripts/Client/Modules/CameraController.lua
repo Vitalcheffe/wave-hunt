@@ -5,7 +5,7 @@
           NOT touched at any point (the shoulder offset works in the default
           first/third person pipeline).
         - Aim (RMB hold on PC, "VISEE" hold button on mobile):
-            FOV 70 -> 40 (TweenService, ~0.18 s),
+            FOV 70 -> 40 (through Motion.PlayFor, ~0.18 s),
             Humanoid.CameraOffset = right-shoulder offset (2.2, 0.6, 0),
             UserInputService.MouseDeltaSensitivity = 0.55.
           Everything restores on release, on death and on respawn
@@ -16,8 +16,10 @@
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local Modules = script.Parent
+local Motion = require(Modules:WaitForChild("Motion"))
 
 local CameraController = {}
 
@@ -39,12 +41,11 @@ local preAimFov = 70
 -- mouse sensitivity or a pre-existing CameraOffset
 local preAimSensitivity: number? = nil
 local preAimOffset: Vector3? = nil
-local fovTween: Tween? = nil
 local humanoidConn: RBXScriptConnection? = nil
 local started = false
 
 --------------------------------------------------------------------
--- FOV helpers
+-- FOV helpers (through Motion; the tag cancels the previous track)
 --------------------------------------------------------------------
 
 local function currentHumanoid(): Humanoid?
@@ -55,25 +56,12 @@ local function currentHumanoid(): Humanoid?
         return character:FindFirstChildOfClass("Humanoid")
 end
 
-local function cancelFovTween()
-        if fovTween then
-                fovTween:Cancel()
-                fovTween = nil
-        end
-end
-
 local function tweenFov(target: number, seconds: number)
         local camera = workspace.CurrentCamera
         if not camera then
                 return
         end
-        cancelFovTween()
-        fovTween = TweenService:Create(
-                camera,
-                TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                { FieldOfView = target }
-        )
-        fovTween:Play()
+        Motion.PlayFor(camera, { FieldOfView = target }, seconds, "QuadOut", "FOV")
 end
 
 --------------------------------------------------------------------

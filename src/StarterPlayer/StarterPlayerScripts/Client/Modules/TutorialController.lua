@@ -1,16 +1,24 @@
 --!strict
 -- WAVE HUNT — TutorialController: bottom-center step card driven by
--- RE_TutorialStep {Index, StepId, Title, Desc, Done}. Charcoal card, gold
--- GothamBlack title, 6 pulsing dots, chevron pointer, never blocks: any
--- invalid payload is ignored. Veteran arrival (Index=0 + Done) shows nothing.
+-- RE_TutorialStep {Index, StepId, Title, Desc, Done}. Rebuilt on the design
+-- system (DesignTokens + Motion + Responsive): token colors/type/radius,
+-- all motion through the shared engine, no direct TweenService use.
+-- Veteran arrival (Index=0 + Done) shows nothing; invalid payloads ignored.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+
+local Modules = script.Parent
+local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
+local Motion = require(Modules:WaitForChild("Motion"))
+local UIComponents = require(Modules:WaitForChild("UIComponents"))
+local Responsive = require(Modules:WaitForChild("Responsive"))
+
+local D = DesignTokens
 
 local TutorialController = {}
 
@@ -37,14 +45,11 @@ local completionShown = false
 local completionSession = 0
 local fadeSession = 0
 
-local pulseTween: Tween? = nil
-local popTween: Tween? = nil
-local chevronTween: Tween? = nil
-
-local Responsive = require(script.Parent:WaitForChild("Responsive"))
+local dotPulseStop: (() -> ())? = nil
+local chevronPulseStop: (() -> ())? = nil
 
 --------------------------------------------------------------------
--- Build (100% procedural, charcoal + gold, under the crosshair layer)
+-- Build (100% procedural, on tokens, under the crosshair layer)
 --------------------------------------------------------------------
 
 local function buildGui()
@@ -54,7 +59,7 @@ local function buildGui()
                 ResetOnSpawn = false,
                 DisplayOrder = -1, -- stays under the HUD / crosshair layer (default 0)
                 Parent = player:WaitForChild("PlayerGui"),
-        })
+        }) :: ScreenGui?
         -- shared responsive scale (cardScale below stays reserved for the pop)
         Responsive.Apply(gui :: ScreenGui)
 
@@ -63,66 +68,65 @@ local function buildGui()
                 AnchorPoint = Vector2.new(0.5, 1),
                 Position = UDim2.new(0.5, 0, 1, -104), -- above the weapon bar
                 Size = UDim2.new(0, CARD_WIDTH, 0, CARD_HEIGHT),
-                BackgroundColor3 = Config.Theme.Background,
+                BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.06,
                 Visible = false,
                 Parent = gui,
-        })
-        Util.Make("UICorner", { CornerRadius = UDim.new(0, 12), Parent = card })
+        }) :: Frame?
+        Util.Make("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = card })
         stroke = Util.Make("UIStroke", {
-                Color = Config.Theme.Accent,
-                Thickness = 2,
-                Transparency = 0.3,
+                Color = D.Color.Accent,
+                Thickness = D.Stroke.Standard,
+                Transparency = D.Stroke.PanelTransparency,
                 Parent = card,
-        })
-        cardScale = Util.Make("UIScale", { Scale = 1, Parent = card })
+        }) :: UIStroke?
+        cardScale = Util.Make("UIScale", { Scale = 1, Parent = card }) :: UIScale?
 
         titleLabel = Util.Make("TextLabel", {
                 Name = "Title",
-                Position = UDim2.new(0, 16, 0, 10),
+                Position = UDim2.new(0, D.Space.L, 0, 10),
                 Size = UDim2.new(1, -140, 0, 22),
                 BackgroundTransparency = 1,
-                Font = Enum.Font.GothamBlack,
                 Text = "",
-                TextColor3 = Config.Theme.Accent,
-                TextSize = 19,
+                TextColor3 = D.Color.Accent,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 Parent = card,
-        })
+        }) :: TextLabel?
+        local title = titleLabel :: TextLabel
+        UIComponents.ApplyFont(title, "Subhead")
+        title.Font = D.Font.Display
 
         progressLabel = Util.Make("TextLabel", {
                 Name = "Progress",
                 AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -14, 0, 10),
-                Size = UDim2.new(0, 110, 0, 22),
+                Position = UDim2.new(1, -D.Space.M, 0, 12),
+                Size = UDim2.new(0, 110, 0, 18),
                 BackgroundTransparency = 1,
-                Font = Enum.Font.GothamBold,
                 Text = "",
-                TextColor3 = Config.Theme.MutedText,
-                TextSize = 14,
+                TextColor3 = D.Color.TextMuted,
                 TextXAlignment = Enum.TextXAlignment.Right,
                 Parent = card,
-        })
+        }) :: TextLabel?
+        UIComponents.ApplyFont(progressLabel :: TextLabel, "Caption")
 
         descLabel = Util.Make("TextLabel", {
                 Name = "Desc",
-                Position = UDim2.new(0, 16, 0, 34),
-                Size = UDim2.new(1, -32, 0, 46),
+                Position = UDim2.new(0, D.Space.L, 0, 34),
+                Size = UDim2.new(1, -2 * D.Space.L, 0, 46),
                 BackgroundTransparency = 1,
-                Font = Enum.Font.Gotham,
                 Text = "",
-                TextColor3 = Config.Theme.PanelText,
-                TextSize = 14,
+                TextColor3 = D.Color.Text,
                 TextWrapped = true,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextYAlignment = Enum.TextYAlignment.Top,
                 Parent = card,
-        })
+        }) :: TextLabel?
+        UIComponents.ApplyFont(descLabel :: TextLabel, "Body")
 
         local dotsRow = Util.Make("Frame", {
                 Name = "Dots",
-                Position = UDim2.new(0, 16, 1, -26),
-                Size = UDim2.new(1, -32, 0, 16),
+                Position = UDim2.new(0, D.Space.L, 1, -26),
+                Size = UDim2.new(1, -2 * D.Space.L, 0, 16),
                 BackgroundTransparency = 1,
                 Parent = card,
         })
@@ -138,12 +142,12 @@ local function buildGui()
                 local dot = Util.Make("Frame", {
                         Name = "Dot" .. tostring(i),
                         Size = UDim2.new(0, 10, 0, 10),
-                        BackgroundColor3 = Config.Theme.MutedText,
+                        BackgroundColor3 = D.Color.TextFaint,
                         BackgroundTransparency = 0.45,
                         LayoutOrder = i,
                         Parent = dotsRow,
-                })
-                Util.Make("UICorner", { CornerRadius = UDim.new(1, 0), Parent = dot })
+                }) :: Frame
+                Util.Make("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = dot })
                 dots[i] = dot
         end
 
@@ -154,51 +158,51 @@ local function buildGui()
                 Position = UDim2.new(0.5, 0, 1, 12),
                 Size = UDim2.new(0, 12, 0, 12),
                 Rotation = 45,
-                BackgroundColor3 = Config.Theme.Accent,
+                BackgroundColor3 = D.Color.Accent,
                 BackgroundTransparency = 0.15,
                 Visible = false,
                 Parent = card,
-        })
+        }) :: Frame?
         Util.Make("UICorner", { CornerRadius = UDim.new(0, 2), Parent = chevron })
 end
 
 --------------------------------------------------------------------
--- Rendering helpers
+-- Rendering helpers (all motion via Motion.*)
 --------------------------------------------------------------------
 
 local function setDotState(dot: Frame, state: string)
         if state == "done" then
-                dot.BackgroundColor3 = Config.Theme.Success
+                dot.BackgroundColor3 = D.Color.Success
                 dot.BackgroundTransparency = 0
                 dot.Size = UDim2.new(0, 10, 0, 10)
         elseif state == "current" then
-                dot.BackgroundColor3 = Config.Theme.Accent
+                dot.BackgroundColor3 = D.Color.Accent
                 dot.BackgroundTransparency = 0
                 dot.Size = UDim2.new(0, 12, 0, 12)
         else
-                dot.BackgroundColor3 = Config.Theme.MutedText
+                dot.BackgroundColor3 = D.Color.TextFaint
                 dot.BackgroundTransparency = 0.45
                 dot.Size = UDim2.new(0, 10, 0, 10)
         end
 end
 
 local function pulseDot(dot: Frame)
-        if pulseTween then
-                pulseTween:Cancel()
-                pulseTween = nil
+        if dotPulseStop ~= nil then
+                dotPulseStop()
         end
-        pulseTween = TweenService:Create(
+        dotPulseStop = Motion.Cycle(
                 dot,
-                TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                { BackgroundTransparency = 0.55, Size = UDim2.new(0, 13, 0, 13) }
+                { BackgroundTransparency = 0, Size = UDim2.new(0, 12, 0, 12) },
+                { BackgroundTransparency = 0.55, Size = UDim2.new(0, 13, 0, 13) },
+                0.3,
+                "DotPulse"
         )
-        pulseTween:Play()
 end
 
 local function renderDots(index: number)
-        if pulseTween then
-                pulseTween:Cancel()
-                pulseTween = nil
+        if dotPulseStop ~= nil then
+                dotPulseStop()
+                dotPulseStop = nil
         end
         for i, dot in ipairs(dots) do
                 local state = "upcoming"
@@ -216,50 +220,35 @@ end
 
 local function startChevronPulse()
         local target = chevron
-        if not target then
+        if target == nil then
                 return
         end
-        if chevronTween then
-                chevronTween:Cancel()
-                chevronTween = nil
+        if chevronPulseStop ~= nil then
+                chevronPulseStop()
         end
         target.Visible = true
         target.Position = UDim2.new(0.5, 0, 1, 12)
-        chevronTween = TweenService:Create(
-                target,
-                TweenInfo.new(0.75, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                { Position = UDim2.new(0.5, 0, 1, 20) }
+        chevronPulseStop = Motion.Cycle(
+                target :: Frame,
+                { Position = UDim2.new(0.5, 0, 1, 12) },
+                { Position = UDim2.new(0.5, 0, 1, 20) },
+                0.38,
+                "ChevronPulse"
         )
-        chevronTween:Play()
 end
 
 local function popCard()
         local scale = cardScale
-        if not scale then
+        if scale == nil then
                 return
         end
-        if popTween then
-                popTween:Cancel()
-                popTween = nil
-        end
         scale.Scale = 0.92
-        popTween = TweenService:Create(
-                scale,
-                TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                { Scale = 1.06 }
-        )
-        local first = popTween
-        first.Completed:Once(function(state: Enum.PlaybackState)
+        Motion.Play(scale :: Instance, { Scale = 1.06 }, "Quick", "CardPop")
+        task.delay(D.Motion.Duration.Fast, function()
                 local target = cardScale
-                if state ~= Enum.PlaybackState.Completed or not target then
-                        return
+                if target ~= nil then
+                        Motion.Play(target :: Instance, { Scale = 1 }, "Tick", "CardPop")
                 end
-                popTween = TweenService:Create(
-                        target,
-                        TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        { Scale = 1 }
-                )
-                popTween:Play()
         end)
 end
 
@@ -269,15 +258,11 @@ local function showCard(titleText: string, descText: string, progressText: strin
         local desc = descLabel
         local progress = progressLabel
         local edge = stroke
-        if not frame or not title or not desc or not progress or not edge then
+        if frame == nil or title == nil or desc == nil or progress == nil or edge == nil then
                 return
         end
-        if popTween then
-                popTween:Cancel()
-                popTween = nil
-        end
         frame.BackgroundTransparency = 0.06
-        edge.Transparency = 0.3
+        edge.Transparency = D.Stroke.PanelTransparency
         title.TextTransparency = 0
         desc.TextTransparency = 0
         progress.TextTransparency = 0
@@ -297,33 +282,32 @@ local function fadeOutCard()
         local title = titleLabel
         local desc = descLabel
         local progress = progressLabel
-        if pulseTween then
-                pulseTween:Cancel()
-                pulseTween = nil
+        if dotPulseStop ~= nil then
+                dotPulseStop()
+                dotPulseStop = nil
         end
-        if chevronTween then
-                chevronTween:Cancel()
-                chevronTween = nil
+        if chevronPulseStop ~= nil then
+                chevronPulseStop()
+                chevronPulseStop = nil
         end
-        if chevron then
-                chevron.Visible = false
+        if chevron ~= nil then
+                (chevron :: Frame).Visible = false
         end
-        if not frame or not edge or not title or not desc or not progress then
+        if frame == nil or edge == nil or title == nil or desc == nil or progress == nil then
                 return
         end
-        local info = TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-        TweenService:Create(frame, info, { BackgroundTransparency = 1 }):Play()
-        TweenService:Create(edge, info, { Transparency = 1 }):Play()
-        TweenService:Create(title, info, { TextTransparency = 1 }):Play()
-        TweenService:Create(desc, info, { TextTransparency = 1 }):Play()
-        TweenService:Create(progress, info, { TextTransparency = 1 }):Play()
+        Motion.Play(frame :: Instance, { BackgroundTransparency = 1 }, "Exit", "CardFade")
+        Motion.Play(edge :: Instance, { Transparency = 1 }, "Exit", "CardFade")
+        Motion.Play(title :: Instance, { TextTransparency = 1 }, "Exit", "CardFade")
+        Motion.Play(desc :: Instance, { TextTransparency = 1 }, "Exit", "CardFade")
+        Motion.Play(progress :: Instance, { TextTransparency = 1 }, "Exit", "CardFade")
         for _, dot in ipairs(dots) do
-                TweenService:Create(dot, info, { BackgroundTransparency = 1 }):Play()
+                Motion.Play(dot, { BackgroundTransparency = 1 }, "Exit", "CardFade")
         end
-        task.delay(0.5, function()
+        task.delay(D.Motion.Duration.Quick, function()
                 local target = card
-                if session == fadeSession and target then
-                        target.Visible = false
+                if session == fadeSession and target ~= nil then
+                        (target :: Frame).Visible = false
                 end
         end)
 end
@@ -417,7 +401,7 @@ local function applyStep(payload: any)
                 -- repeated push for the same step: refresh text only, no pop
                 local titleTarget = titleLabel
                 local descTarget = descLabel
-                if titleTarget and descTarget then
+                if titleTarget ~= nil and descTarget ~= nil then
                         titleTarget.Text = title
                         descTarget.Text = desc
                 end

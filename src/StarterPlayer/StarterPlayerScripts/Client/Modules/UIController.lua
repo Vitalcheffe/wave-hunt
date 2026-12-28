@@ -887,15 +887,20 @@ end
 
 --------------------------------------------------------------------
 -- Boot splash: first-join loading veil (wordmark + pulsing dots).
--- Dismissed on the first stats payload (or a 15 s failsafe).
+-- Dismissed on the first stats payload (or a 15 s failsafe). The veil
+-- always lives at least BOOT_MIN seconds so an instant profile load
+-- still reads as a deliberate entrance instead of a one-frame flash.
 --------------------------------------------------------------------
 
-local function dismissBootSplash()
-        if bootDismissed or bootGui == nil then
+local BOOT_MIN = 1.2 -- minimum veil display time (s)
+local bootShownAt = 0
+
+local function runBootDismiss()
+        local veil = bootGui
+        if veil == nil then
                 return
         end
-        bootDismissed = true
-        local veil = bootGui :: ScreenGui
+        bootGui = nil
         local root = veil:FindFirstChild("Root") :: Frame?
         if root ~= nil then
                 Motion.Play(root, { BackgroundTransparency = 1 }, "Slow", "BootOut")
@@ -909,12 +914,29 @@ local function dismissBootSplash()
                 end
         end
         task.delay(D.Motion.Duration.Slow + 0.1, function()
-                veil:Destroy()
+                if veil.Parent ~= nil then
+                        veil:Destroy()
+                end
         end)
-        bootGui = nil
+end
+
+local function dismissBootSplash()
+        if bootDismissed or bootGui == nil then
+                return
+        end
+        bootDismissed = true
+        local wait = BOOT_MIN - (os.clock() - bootShownAt)
+        if wait <= 0 then
+                runBootDismiss()
+        else
+                -- stats arrived inside the minimum display window: hold the
+                -- veil for the remainder, then dismiss
+                task.delay(wait, runBootDismiss)
+        end
 end
 
 local function buildBootSplash()
+        bootShownAt = os.clock()
         bootGui = mk("ScreenGui", {
                 Name = "WaveHuntBoot",
                 ResetOnSpawn = false,
@@ -976,7 +998,7 @@ local function buildBootSplash()
                 task.spawn(function()
                         local offset = (i - 1) * 0.22
                         task.wait(offset)
-                        while dot.Parent ~= nil and not bootDismissed do
+                        while dot.Parent ~= nil do
                                 Motion.Play(dot, { BackgroundTransparency = 0.85 }, "Quick", "BootDot")
                                 task.wait(0.34)
                                 Motion.Play(dot, { BackgroundTransparency = 0.15 }, "Quick", "BootDot")

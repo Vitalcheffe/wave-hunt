@@ -10,11 +10,13 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
+
+local Modules = script.Parent
+local Motion = require(Modules:WaitForChild("Motion"))
 
 local SoundController = {}
 
@@ -55,7 +57,6 @@ local NAPPE_PITCH: { [string]: number } = {
 }
 local NAPPE_VOLUME = 0.35
 local nappe: Sound? = nil
-local nappeTween: Tween? = nil
 
 --------------------------------------------------------------------
 -- Zone ambience: Prairie/plaza stay silent; the rest is a whisper.
@@ -158,24 +159,19 @@ end
 --------------------------------------------------------------------
 
 local function killNappeTween()
-        if nappeTween then
-                nappeTween:Cancel()
-                nappeTween = nil
+        -- Motion's tag registry handles cancellation; retained as a no-op hook
+        -- so the call sites read explicitly
+        if nappe then
+                Motion.Stop(nappe, "NappeFade")
         end
 end
 
 local function fadeNappe(target: number, seconds: number)
-        killNappeTween()
         local sound = nappe
         if not sound then
                 return
         end
-        nappeTween = TweenService:Create(
-                sound,
-                TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                { Volume = target }
-        )
-        nappeTween:Play()
+        Motion.PlayFor(sound, { Volume = target }, seconds, "QuadOut", "NappeFade")
 end
 
 local function ensureNappe(): Sound?

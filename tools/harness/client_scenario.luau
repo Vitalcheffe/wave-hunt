@@ -82,7 +82,7 @@ local function loadByName(name: string): any
                 Mock.Instance, Mock.Color3, Mock.ColorSequence, Mock.CFrame, Mock.Enum, Mock.RaycastParams,
                 Mock.NumberRange, Mock.NumberSequence, Mock.NumberSequenceKeypoint,
                 Mock.Random, Mock.TweenInfo, Mock.UDim, Mock.UDim2, Mock.Vector2, Mock.Vector3,
-                Mock.os, Mock.task, print, Mock.warn
+                Mock.os, Mock.task, print, Mock.warn, Mock.ColorSequenceKeypoint, Mock.typeof
         )
         return loaded[name]
 end
@@ -97,7 +97,8 @@ end
 
 local CLIENT_NAMES = {
         "DesignTokens", "Motion", "UIComponents", "Responsive", "Dock",
-        "Notifications", "SoundController", "UIController",
+        "Notifications", "SoundController", "CameraController",
+        "InputController", "CrosshairFX", "UIController", "DiceFXController",
         "QuestUI", "CodexUI", "TutorialController",
 }
 
@@ -127,7 +128,7 @@ local function loadClient(name: string): any
                 Mock.Instance, Mock.Color3, Mock.ColorSequence, Mock.CFrame, Mock.Enum, Mock.RaycastParams,
                 Mock.NumberRange, Mock.NumberSequence, Mock.NumberSequenceKeypoint,
                 Mock.Random, Mock.TweenInfo, Mock.UDim, Mock.UDim2, Mock.Vector2, Mock.Vector3,
-                Mock.os, Mock.task, print, Mock.warn, Mock.ColorSequenceKeypoint
+                Mock.os, Mock.task, print, Mock.warn, Mock.ColorSequenceKeypoint, Mock.typeof
         )
         return clientLoaded[name]
 end
@@ -190,7 +191,11 @@ end
 local Notifications = loadClient("Notifications")
 local SoundController = loadClient("SoundController")
 local Dock = loadClient("Dock")
+local CameraController = loadClient("CameraController")
+local InputController = loadClient("InputController")
+local CrosshairFX = loadClient("CrosshairFX")
 local UIController = loadClient("UIController")
+local DiceFXController = loadClient("DiceFXController")
 local QuestUI = loadClient("QuestUI")
 local CodexUI = loadClient("CodexUI")
 local TutorialController = loadClient("TutorialController")
@@ -212,8 +217,23 @@ SoundController.Init(Services)
 Dock.Init(Services)
 UIController.Init(Services)
 
+-- feel layer: camera aim -> input pipeline -> crosshair/tracers (same order
+-- as Main.client.lua)
+Services.CameraController = CameraController
+Services.InputController = InputController
+Services.CrosshairFX = CrosshairFX
+Services.DiceFX = DiceFXController
 Services.QuestUI = QuestUI
 Services.CodexUI = CodexUI
+
+CameraController.Init(Services)
+InputController.Init(Services)
+CrosshairFX.Init(Services)
+CameraController.Start()
+InputController.Start()
+CrosshairFX.Start()
+
+DiceFXController.Init(Services)
 QuestUI.Init(Services)
 QuestUI.Start()
 CodexUI.Init(Services)
@@ -225,6 +245,31 @@ local function gui(name: string): any
 end
 
 print(string.format("[%.2fs] client boot done", os.clock() - REAL_T0))
+
+----------------------------------------------------------------------
+-- SCENARIO C0 — feel layer: crosshair + aim + shot pipeline
+----------------------------------------------------------------------
+
+print(string.format("[%.2fs] == C0: feel layer ==", os.clock() - REAL_T0))
+local crosshairGui = gui("WH_Crosshair")
+check("crosshair gui built", crosshairGui ~= nil)
+check("crosshair circle built", crosshairGui:FindFirstChild("Circle") ~= nil)
+check("crosshair deny tag built", crosshairGui:FindFirstChild("DenyTag") ~= nil)
+check("crosshair alpha tag built", crosshairGui:FindFirstChild("AlphaTag") ~= nil)
+
+-- ADS: FOV tightens through Motion, restores the saved FOV on release
+local camera = Mock.ClientCamera
+CameraController.SetAiming(true)
+Mock.run(0.3)
+check("aim tightens the FOV", camera.FieldOfView == 40, tostring(camera.FieldOfView))
+CameraController.SetAiming(false)
+Mock.run(0.3)
+check("aim release restores the FOV", camera.FieldOfView == 70, tostring(camera.FieldOfView))
+
+-- shot pipeline: center-ray miss runs the cooldown + feedback path clean
+InputController.Shoot()
+Mock.run(0.2)
+check("shot pipeline runs clean", true)
 
 ----------------------------------------------------------------------
 -- SCENARIO C1 — ScreenGui layering + HUD structure
@@ -266,7 +311,10 @@ check("dock has 5 entries", dockEntries == 5, tostring(dockEntries))
 ----------------------------------------------------------------------
 
 print(string.format("[%.2fs] == C2: boot splash dismissal ==", os.clock() - REAL_T0))
-Mock.run(1.5) -- initial RF_GetStats pull + dismiss animation
+-- BOOT_MIN (1.2 s) hold + Slow fade (0.5 s) + destroy margin (0.1 s): the
+-- veil must still be present after the feel-layer checks (~0.8 s in) and
+-- fully dismissed after this settle window.
+Mock.run(2.2) -- initial RF_GetStats pull + min-display hold + dismiss animation
 
 check("boot splash dismissed on first stats", gui("WaveHuntBoot") == nil, "boot gui still present")
 
@@ -341,6 +389,10 @@ check("capture card visible", captureCard ~= nil and captureCard.Visible == true
 check("capture title carries species", captureCard:FindFirstChild("Title").Text:find("Lapin Sprint") ~= nil)
 check("capture rarity chip colored", captureCard:FindFirstChild("RarityChip").Text == "RARE")
 check("capture value shown", captureCard:FindFirstChild("Value").Text:find("240") ~= nil, captureCard:FindFirstChild("Value").Text)
+
+-- the 3D world dice sequence spawns from the same capture payload
+local clientFx = Mock.workspace:FindFirstChild("WH_ClientFX")
+check("3D dice sequence spawned in world", clientFx ~= nil and #clientFx:GetChildren() >= 1)
 
 ----------------------------------------------------------------------
 -- SCENARIO C6 — Golden Hour pill + alpha hero card + health bar

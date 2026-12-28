@@ -82,7 +82,7 @@ local function loadByName(name: string): any
                 Mock.Instance, Mock.Color3, Mock.ColorSequence, Mock.CFrame, Mock.Enum, Mock.RaycastParams,
                 Mock.NumberRange, Mock.NumberSequence, Mock.NumberSequenceKeypoint,
                 Mock.Random, Mock.TweenInfo, Mock.UDim, Mock.UDim2, Mock.Vector2, Mock.Vector3,
-                Mock.os, Mock.task, print, Mock.warn
+                Mock.os, Mock.task, print, Mock.warn, Mock.ColorSequenceKeypoint, Mock.typeof
         )
         return loaded[name]
 end

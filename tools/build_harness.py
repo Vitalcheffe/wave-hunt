@@ -33,6 +33,12 @@ PARAMS = [
     # appended last so the existing 23-arg invocations (server scenario) keep
     # working unchanged; only the client harness passes it
     "ColorSequenceKeypoint",
+    # same trailing pattern: Mock.typeof answers Roblox-faithful strings
+    # ("Vector3" / "Instance" / "Tween" / "Color3" / "CFrame") for the mock's
+    # table-based datatypes. Game code branches on those at runtime
+    # (DiceFXController payload validation, Motion tween bookkeeping), and the
+    # built-in typeof would answer "table" for every one of them.
+    "typeof",
 ]
 
 # server-side modules only: client controllers need UserInputService/camera
@@ -74,7 +80,11 @@ CLIENT_MODULES = [
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Dock.lua", "Dock"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Notifications.lua", "Notifications"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/SoundController.lua", "SoundController"),
+    ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/CameraController.lua", "CameraController"),
+    ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/InputController.lua", "InputController"),
+    ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/CrosshairFX.lua", "CrosshairFX"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/UIController.lua", "UIController"),
+    ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/DiceFXController.lua", "DiceFXController"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/QuestUI.lua", "QuestUI"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/CodexUI.lua", "CodexUI"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/TutorialController.lua", "TutorialController"),

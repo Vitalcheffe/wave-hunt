@@ -154,6 +154,30 @@ function Motion.Play(target: Instance, props: { [string]: any }, preset: string?
         return tween
 end
 
+-- Custom-duration tween for world-FX layers (dice squash/rebound, nappe
+-- volume fades, FOV pulses) whose timings are physical rather than token
+-- presets. Still the single gateway: tracked, tagged, cancellation-safe,
+-- reduced-motion aware. styles: "Linear" (default) | "QuadOut" | "QuadIn" | "BackOut".
+function Motion.PlayFor(target: Instance, props: { [string]: any }, seconds: number, style: string?, tag: string?): Tween
+        local key = tag or "PlayFor"
+        cancelTrack(target, key)
+        local easingStyle = Enum.EasingStyle.Linear
+        local easingDirection = Enum.EasingDirection.Out
+        if style == "QuadOut" then
+                easingStyle = Enum.EasingStyle.Quad
+        elseif style == "QuadIn" then
+                easingStyle = Enum.EasingStyle.Quad
+                easingDirection = Enum.EasingDirection.In
+        elseif style == "BackOut" then
+                easingStyle = Enum.EasingStyle.Back
+        end
+        local info = TweenInfo.new(d(seconds), easingStyle, easingDirection)
+        local tween = TweenService:Create(target, info, props)
+        keepTrack(target, key, tween)
+        tween:Play()
+        return tween
+end
+
 -- play and yield until done; returns true if it completed (false = cancelled)
 function Motion.Wait(target: Instance, props: { [string]: any }, preset: string?, tag: string?): boolean
         local tween = Motion.Play(target, props, preset, tag)

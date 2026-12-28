@@ -1,7 +1,7 @@
 --!strict
 --[[
         WAVE HUNT — CrosshairFX: crosshair + complete shot feedback.
-        - ScreenGui "WH_Crosshair" (DisplayOrder 20 > UIController,
+        - ScreenGui "WH_Crosshair" (D.Layer.Crosshair = topmost DisplayOrder,
           IgnoreGuiInset, ResetOnSpawn = false), fully procedural:
           center dot + 4 traits + discrete circle (UIStroke).
         - Traits and circle tighten while aiming (CameraController.IsAiming,
@@ -23,14 +23,17 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Util = require(Shared:WaitForChild("Util"))
 
-local InputController = require(script.Parent:WaitForChild("InputController"))
-local CameraController = require(script.Parent:WaitForChild("CameraController"))
+local Modules = script.Parent
+local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
+local Motion = require(Modules:WaitForChild("Motion"))
+
+local InputController = require(Modules:WaitForChild("InputController"))
+local CameraController = require(Modules:WaitForChild("CameraController"))
 
 local CrosshairFX = {}
 
@@ -38,9 +41,8 @@ local Services: { [string]: any } = {}
 
 local player = Players.LocalPlayer
 local mk = Util.Make
-local THEME = Config.Theme
+local D = DesignTokens
 
-local WARM_WHITE = Color3.fromRGB(255, 240, 220)
 local REST_GAP = 10
 local AIM_GAP = 4
 local LINE_LEN = 9
@@ -57,14 +59,9 @@ local circleStroke: UIStroke
 local targetLabel: TextLabel
 local denyLabel: TextLabel
 local alphaLabel: TextLabel
-local alphaTween: Tween?
+local denyPulseStop: (() -> ())? = nil
 local lines: { Frame } = {}
 local hitTraits: { Frame } = {}
-
-local spreadTweens: { Tween } = {}
-local hitTweens: { Tween } = {}
-local circleTween: Tween? = nil
-local denyTween: Tween? = nil
 
 local rangeValue: number = Config.Range.StartRange
 local targetActive = false
@@ -94,32 +91,14 @@ local function applySpread(gap: number)
 end
 
 local function tweenSpread(gap: number)
-        for _, old in ipairs(spreadTweens) do
-                old:Cancel()
-        end
-        spreadTweens = {}
+        -- Motion-tagged: re-animating cancels the previous track per line
         for index, line in ipairs(lines) do
-                local tween = TweenService:Create(
-                        line,
-                        TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        { Position = spreadPos(index, gap) }
-                )
-                tween:Play()
-                table.insert(spreadTweens, tween)
+                Motion.Play(line, { Position = spreadPos(index, gap) }, "Quick", "Spread")
         end
 end
 
 local function tweenCircle(size: number)
-        if circleTween then
-                circleTween:Cancel()
-                circleTween = nil
-        end
-        circleTween = TweenService:Create(
-                circle,
-                TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                { Size = UDim2.new(0, size, 0, size) }
-        )
-        circleTween:Play()
+        Motion.Play(circle, { Size = UDim2.new(0, size, 0, size) }, "Quick", "Circle")
 end
 
 --------------------------------------------------------------------
@@ -153,7 +132,7 @@ local function spawnPuff(position: Vector3, small: boolean)
                         NumberSequenceKeypoint.new(0, 0.2),
                         NumberSequenceKeypoint.new(1, 1),
                 }),
-                Color = ColorSequence.new(WARM_WHITE, Color3.fromRGB(170, 168, 160)),
+                Color = ColorSequence.new(D.FX.Crosshair, D.FX.Puff),
                 LightEmission = 0.4,
                 Drag = 4,
                 Acceleration = Vector3.new(0, -20, 0),
@@ -208,7 +187,7 @@ local function spawnTracer(from: Vector3, to: Vector3)
                 Segments = 1,
                 Width0 = 0.14,
                 Width1 = 0.05,
-                Color = ColorSequence.new(WARM_WHITE),
+                Color = ColorSequence.new(D.FX.Tracer),
                 Transparency = NumberSequence.new({
                         NumberSequenceKeypoint.new(0, 0.1),
                         NumberSequenceKeypoint.new(0.7, 0.5),
@@ -242,60 +221,39 @@ local function flashHitmarker(color: Color3)
                 trait.BackgroundColor3 = color
                 trait.BackgroundTransparency = 0
         end
-        for _, old in ipairs(hitTweens) do
-                old:Cancel()
-        end
-        hitTweens = {}
         for _, trait in ipairs(hitTraits) do
-                local tween = TweenService:Create(
-                        trait,
-                        TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                        { BackgroundTransparency = 1 }
-                )
-                tween:Play()
-                table.insert(hitTweens, tween)
+                Motion.Play(trait, { BackgroundTransparency = 1 }, "Fade", "Hit")
         end
 end
 
 local function blinkDeny(text: string)
-        if denyTween then
-                denyTween:Cancel()
-                denyTween = nil
+        if denyPulseStop ~= nil then
+                denyPulseStop()
         end
         denyLabel.Text = text
         denyLabel.TextTransparency = 0
-        denyTween = TweenService:Create(
+        -- three blink cycles (~0.6 s), then settle hidden
+        denyPulseStop = Motion.Cycle(
                 denyLabel,
-                TweenInfo.new(0.1, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, 3, true),
-                { TextTransparency = 1 }
+                { TextTransparency = 0 },
+                { TextTransparency = 1 },
+                0.1,
+                "DenyBlink"
         )
-        denyTween.Completed:Connect(function(state)
-                if state == Enum.PlaybackState.Completed then
-                        denyLabel.TextTransparency = 1
+        task.delay(0.62, function()
+                if denyPulseStop ~= nil then
+                        denyPulseStop()
+                        denyPulseStop = nil
                 end
+                denyLabel.TextTransparency = 1
         end)
-        denyTween:Play()
 end
 
 -- ALPHA boss feedback: gold HP readout that fades slower (the fight is long)
 local function blinkAlpha(text: string)
-        if alphaTween then
-                alphaTween:Cancel()
-                alphaTween = nil
-        end
         alphaLabel.Text = text
         alphaLabel.TextTransparency = 0
-        alphaTween = TweenService:Create(
-                alphaLabel,
-                TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-                { TextTransparency = 1 }
-        )
-        alphaTween.Completed:Connect(function(state)
-                if state == Enum.PlaybackState.Completed then
-                        alphaLabel.TextTransparency = 1
-                end
-        end)
-        alphaTween:Play()
+        Motion.Play(alphaLabel, { TextTransparency = 1 }, "Smooth", "Alpha")
 end
 
 --------------------------------------------------------------------
@@ -382,11 +340,11 @@ local function scanLoop()
                 if found ~= targetActive then
                         targetActive = found
                         if found then
-                                circleStroke.Color = THEME.Accent
+                                circleStroke.Color = D.Color.Accent
                                 circleStroke.Transparency = 0.15
                                 targetLabel.TextTransparency = 0
                         else
-                                circleStroke.Color = WARM_WHITE
+                                circleStroke.Color = D.FX.Crosshair
                                 circleStroke.Transparency = 0.45
                                 targetLabel.TextTransparency = 1
                         end
@@ -410,7 +368,7 @@ local function buildGui()
                 Name = "WH_Crosshair",
                 ResetOnSpawn = false,
                 IgnoreGuiInset = true,
-                DisplayOrder = 20,
+                DisplayOrder = D.Layer.Crosshair,
                 Parent = player:WaitForChild("PlayerGui"),
         }) :: ScreenGui
 
@@ -419,7 +377,7 @@ local function buildGui()
                 AnchorPoint = Vector2.new(0.5, 0.5),
                 Position = UDim2.new(0.5, 0, 0.5, 0),
                 Size = UDim2.new(0, 3, 0, 3),
-                BackgroundColor3 = WARM_WHITE,
+                BackgroundColor3 = D.FX.Crosshair,
                 BorderSizePixel = 0,
                 Parent = gui,
         })
@@ -436,7 +394,7 @@ local function buildGui()
                         AnchorPoint = def.Anchor,
                         Position = UDim2.new(0.5, 0, 0.5, 0),
                         Size = def.Size,
-                        BackgroundColor3 = WARM_WHITE,
+                        BackgroundColor3 = D.FX.Crosshair,
                         BackgroundTransparency = 0.15,
                         BorderSizePixel = 0,
                         Parent = gui,
@@ -455,7 +413,7 @@ local function buildGui()
         }) :: Frame
         mk("UICorner", { CornerRadius = UDim.new(1, 0), Parent = circle })
         circleStroke = mk("UIStroke", {
-                Color = WARM_WHITE,
+                Color = D.FX.Crosshair,
                 Thickness = 1.5,
                 Transparency = 0.45,
                 Parent = circle,
@@ -468,7 +426,7 @@ local function buildGui()
                 Size = UDim2.new(0, 220, 0, 18),
                 BackgroundTransparency = 1,
                 Text = "",
-                TextColor3 = THEME.Accent,
+                TextColor3 = D.Color.Accent,
                 TextTransparency = 1,
                 TextStrokeTransparency = 0.6,
                 TextSize = 14,
@@ -483,7 +441,7 @@ local function buildGui()
                 Size = UDim2.new(0, 260, 0, 20),
                 BackgroundTransparency = 1,
                 Text = "",
-                TextColor3 = THEME.Danger,
+                TextColor3 = D.Color.Danger,
                 TextTransparency = 1,
                 TextStrokeTransparency = 0.6,
                 TextSize = 15,
@@ -499,7 +457,7 @@ local function buildGui()
                 Size = UDim2.new(0, 220, 0, 20),
                 BackgroundTransparency = 1,
                 Text = "",
-                TextColor3 = THEME.MaterialGold,
+                TextColor3 = D.Color.Gold,
                 TextTransparency = 1,
                 TextStrokeTransparency = 0.5,
                 TextSize = 15,
@@ -520,7 +478,7 @@ local function buildGui()
                         Position = def.Pos,
                         Size = UDim2.new(0, 12, 0, 2),
                         Rotation = def.Rot,
-                        BackgroundColor3 = WARM_WHITE,
+                        BackgroundColor3 = D.FX.Crosshair,
                         BackgroundTransparency = 1,
                         BorderSizePixel = 0,
                         Visible = false,
@@ -557,7 +515,7 @@ function CrosshairFX.Start()
                         -- ALPHA boss chip: gold hitmarker + HP readout
                         local alphaInfo = payload.Alpha
                         if type(alphaInfo) == "table" then
-                                flashHitmarker(THEME.MaterialGold)
+                                flashHitmarker(D.Color.Gold)
                                 blinkAlpha("ALPHA " .. tostring(alphaInfo.HP) .. " / " .. tostring(alphaInfo.Max))
                                 if Services.SoundController then
                                         Services.SoundController.Play("Hit")
@@ -565,14 +523,14 @@ function CrosshairFX.Start()
                                 CameraController.Kick()
                                 return
                         end
-                        flashHitmarker(WARM_WHITE)
+                        flashHitmarker(D.FX.Hit)
                         if Services.SoundController then
                                 Services.SoundController.Play("Hit")
                         end
                         CameraController.Kick()
                         return
                 end
-                flashHitmarker(THEME.Danger)
+                flashHitmarker(D.FX.Deny)
                 if Services.SoundController then
                         Services.SoundController.Play("Deny")
                 end

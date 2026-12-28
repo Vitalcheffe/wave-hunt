@@ -219,7 +219,8 @@ avec le code 1 et casse la build.
 La chaîne CI complète (`.github/workflows/ci.yml`) enchaîne ensuite : compilation Luau de chaque fichier,
 `rojo build` de la place, **type gate Roblox** (`luau-lsp analyze` + defs officielles — attrape les APIs
 inexistantes), **harnais serveur headless** (68 assertions — le vrai serveur tourne dans un Roblox simulé)
-et **harnais client UI headless** (`tools/harness/client_scenario.luau`, 64 assertions — les vrais
+et **harnais client UI headless** (`tools/harness/client_scenario.luau`, 72 assertions — les vrais
 contrôleurs UI bootent contre le vrai serveur, chaque remote UI et chaque touche F/R/O/Q/C/Escape sont
-exercés, zéro erreur d'exécution). Le rendu pixel final se vérifie dans Roblox Studio
+exercés, splash de boot maintenu puis détruit, séquence 3D de dés spawnée dans le monde, zéro erreur
+d'exécution). Le rendu pixel final se vérifie dans Roblox Studio
 (`dist/wave-hunt.rbxlx`).

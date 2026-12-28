@@ -45,7 +45,8 @@ Refonte intégrale de la couche joueur (zéro gameplay serveur modifié — cont
    avec escalation 3-2-1 + shake + tick sonore, pill Heure d'Or avec compte à rebours, barre de vie
    ALPHA avec fill animé), vignette de danger 4 bords (engagée pendant le sweep), barre d'armes
    3 états (verrouillé/acheté/en main), barre rebirth, bannière TRANSPORTE avec pulse,
-   **splash de boot** (wordmark + points, dismiss au premier stats, failsafe 15 s).
+   **splash de boot** (wordmark + points, dismiss au premier stats avec **maintien minimum 1,2 s**
+   — un profil en cache s'affiche comme une entrée délibérée, pas un flash d'une frame —, failsafe 15 s).
 7. **Panneaux** : BOUTIQUE (6 onglets, cartes avec états achetables/non, stagger UIScale-pop,
    erreurs d'achat traduites par code serveur, barre codes hebdo), MON RANCH (cartes rarity-rail,
    EQUIP BEST, TOUT VENDRE **avec dialogue de confirmation**), OPTIONS (slider volume →
@@ -71,16 +72,29 @@ Refonte intégrale de la couche joueur (zéro gameplay serveur modifié — cont
     listeners viewport (3 modules → Responsive), notifications sans cap.
 14. **Nouveau harnais client headless** (`tools/harness/client_scenario.luau` + mock étendu :
     UserInputService/SoundService/ContextActionService/caméra/signes GUI/InvokeServer
-    client-style qui injecte le LocalPlayer) : **64 assertions** — boot serveur réel + boot
+    client-style qui injecte le LocalPlayer) : **72 assertions** — boot serveur réel + boot
     des VRAIS contrôleurs client, chaque remote UI (stats, vague, capture, Heure d'Or, Alpha,
     quêtes, bestiaire), touches F/R/O/Q/C/Escape à travers le pipeline InputBegan, 9 ScreenGui,
-    structure HUD complète, cartes/badges/panneaux, zéro erreur d'exécution.
+    structure HUD complète, cartes/badges/panneaux, zéro erreur d'exécution, splash de boot
+    observé PUIS détruit, séquence 3D de dés réellement spawnée dans le monde,
+    dés/éclats de chance via `typeof` mocké fidèle.
 
 ## Validation (session 3 — refonte frontend)
 - check_project → 40 fichiers clean. luau-compile → 40/40, 0 échec. rojo build OK. Type gate **api-critical = 0**.
 - Harness serveur : **68/68 PASS** (inchangé — zéro régression gameplay).
-- Harness client (nouveau) : **64/64 PASS** — zéro erreur d'exécution.
+- Harness client : **72/72 PASS** — zéro erreur d'exécution.
 - CI : étape « Headless client UI harness » ajoutée.
+- **Fidélité du mock renforcée** pour le harnais client : `Mock.typeof` injecté dans tous les
+  modules wrappés (répond "Vector3"/"Instance"/"Tween"/"Color3"/"CFrame" pour les types
+  mockés, comme le Roblox réel — la validation `typeof(pos) ~= "Vector3"` de
+  DiceFXController et le bookkeeping Tween de Motion se comportent à l'identique),
+  `CFrame.fromAxisAngle` ajouté au mock, tweens mockés marqués `_mockTween`.
+- **Splash de boot à maintien minimum** (1,2 s) : un profil en cache s'affiche comme une
+  entrée délibérée, pas un flash d'une frame ; les points de chargement pulsent jusqu'à la
+  destruction réelle du voile.
+- **Couches DisplayOrder tokenisées de bout en bout** : `D.Layer.DiceFlash = 10` et
+  `D.Layer.Crosshair = 20` ajoutées — plus aucune valeur DisplayOrder littérale hors
+  DesignTokens (DiceFXController et CrosshairFX migrent dessus).
 
 ### Limites explicites de vérification (honnêteté QA)
 - **Vérifié** : syntaxe (compilateur Luau), API Roblox réelle (defs officielles + sourcemap),

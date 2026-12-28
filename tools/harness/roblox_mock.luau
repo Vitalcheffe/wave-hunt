@@ -408,6 +408,11 @@ end
 function CFrameApi.fromEulerAnglesXYZ()
         return cframe(vec(0, 0, 0))
 end
+-- identity-rotation mock: an axis/angle rotation is a zero translation
+-- (DiceFXController tumble math runs under the harness with this)
+function CFrameApi.fromAxisAngle(_axis: any, _angle: number)
+        return cframe(vec(0, 0, 0))
+end
 Mock.CFrame = CFrameApi
 
 -- UDim / UDim2 ------------------------------------------------------------
@@ -440,6 +445,35 @@ function Vector2Api.new(x: number?, y: number?)
         return { X = x or 0, Y = y or 0 }
 end
 Mock.Vector2 = Vector2Api
+
+-- typeof (mock-aware) -------------------------------------------------------
+-- Game code branches on typeof(v) == "Vector3" / "Instance" / "Tween" at
+-- runtime (DiceFXController payload validation, Motion track cleanup). Real
+-- Roblox answers with those strings for its native userdata; the mock's
+-- datatypes are plain tables, so the built-in typeof would answer "table" and
+-- those code paths would silently misbehave under the harness. Mock.typeof
+-- answers with the Roblox-faithful string for every mock type and delegates
+-- anything else to the built-in. Injected into wrapped modules by
+-- tools/build_harness.py (trailing PARAMS entry) and passed by the harness
+-- runners when they invoke the wrapped modules.
+
+function Mock.typeof(v: any): string
+        if type(v) == "table" then
+                local mt = getmetatable(v)
+                if mt == Vector3mt then
+                        return "Vector3"
+                elseif mt == Color3mt then
+                        return "Color3"
+                elseif mt == CFrameMt then
+                        return "CFrame"
+                elseif rawget(v, "_mockTween") == true then
+                        return "Tween"
+                elseif type(rawget(v, "ClassName")) == "string" and rawget(v, "_props") ~= nil then
+                        return "Instance"
+                end
+        end
+        return typeof(v)
+end
 
 -- Enum (lazy, any member name resolves to a comparable item) ---------------
 
@@ -533,6 +567,7 @@ local SIGNAL_NAMES: { [string]: boolean } = {
         InputChanged = true,
         InputEnded = true,
         RenderStepped = true,
+        Died = true,
         -- GuiObject interaction signals (Motion.Press, sliders, TextBoxes)
         MouseButton1Click = true,
         MouseButton1Down = true,
@@ -973,6 +1008,9 @@ rawset(RunService, "Heartbeat", Heartbeat)
 local TweenService = instanceNew("TweenService", "TweenService")
 TweenService._props.Create = function(_self: any, part: any, _info: any, props: { any })
         return {
+                -- marker consumed by Mock.typeof so Motion's tween bookkeeping
+                -- sees a real "Tween" string under the harness as well
+                _mockTween = true,
                 Play = function()
                         for k, v in pairs(props) do
                                 part[k] = v
