@@ -265,7 +265,8 @@ local function stepAnimations(now: number)
                 end
         end
         for _, animal in pairs(animals) do
-                if not animal.Dead and animal.Kind == "Animal" then
+                if not animal.Dead and animal.Kind ~= "Mystery" then
+                        -- (mystery crates have no Anim table; alphas and animals do)
                         local anim = animal.Anim
                         if anim then
                                 local pivot = animal.Model:GetPivot()
@@ -355,7 +356,8 @@ local function stepAnimals(dt: number)
                                         animal.NextMoveAt = now + 1.5 + math.random() * 2.5
                                 else
                                         local dir = toTarget.Unit
-                                        local step = math.min(Config.Game.WildWalkSpeed * dt, toTarget.Magnitude)
+                                        local speed = animal.WalkSpeed or Config.Game.WildWalkSpeed
+                                        local step = math.min(speed * dt, toTarget.Magnitude)
                                         local newPos = base.Position + dir * step
                                         animal.BasePivot = CFrame.lookAt(newPos, newPos + dir)
                                 end
@@ -454,6 +456,19 @@ end
 -- Public API
 --------------------------------------------------------------------
 
+-- Registry API for AlphaService bosses: they live in the SAME animals map
+-- (one motion loop, one wave sweep) but are built and managed by their own
+-- module. Register hands the entry over; NextId mints a unique id.
+function SpeciesService.NextId(): number
+        local id = nextId
+        nextId += 1
+        return id
+end
+
+function SpeciesService.Register(animal: { [string]: any })
+        animals[animal.Id] = animal
+end
+
 function SpeciesService.BuildCreatureFor(species: { [string]: any }, scale: number): Model
         return CreatureRecipes.Build(species, scale, nil)
 end
@@ -523,7 +538,11 @@ function SpeciesService.Start()
                                         end
                                 end
                                 if count < Config.Game.WildCapPerZone then
-                                        spawnAnimal(zoneIndex)
+                                        -- alpha attempt first: a boss spawn occupies a zone slot
+                                        local alpha = Services.AlphaService.MaybeSpawn(zoneIndex)
+                                        if not alpha then
+                                                spawnAnimal(zoneIndex)
+                                        end
                                 end
                         end
                 end

@@ -390,6 +390,17 @@ function QuestService.CompleteTutorial(player: Player, profile: { [string]: any 
         sendTutorialStep(player, 0, true)
 end
 
+-- Shared reward application (used by BestiaryService milestones): same
+-- semantics as quest/achievement/streak rewards (Cash + LuckPotion).
+function QuestService.GrantReward(player: Player, reward: any)
+        local profile = Services.DataManager.GetProfile(player)
+        if not profile then
+                return
+        end
+        grantReward(player, profile, reward)
+        requestQuestPush(player)
+end
+
 -- Sends a step, then settles pre-satisfied states: the auto-reclaim in
 -- Main.server.lua can fire the ranch claim BEFORE the player reaches step 3,
 -- so a player who already owns a ranch skips it immediately.

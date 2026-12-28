@@ -56,6 +56,8 @@ local circle: Frame
 local circleStroke: UIStroke
 local targetLabel: TextLabel
 local denyLabel: TextLabel
+local alphaLabel: TextLabel
+local alphaTween: Tween?
 local lines: { Frame } = {}
 local hitTraits: { Frame } = {}
 
@@ -275,6 +277,27 @@ local function blinkDeny(text: string)
         denyTween:Play()
 end
 
+-- ALPHA boss feedback: gold HP readout that fades slower (the fight is long)
+local function blinkAlpha(text: string)
+        if alphaTween then
+                alphaTween:Cancel()
+                alphaTween = nil
+        end
+        alphaLabel.Text = text
+        alphaLabel.TextTransparency = 0
+        alphaTween = TweenService:Create(
+                alphaLabel,
+                TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+                { TextTransparency = 1 }
+        )
+        alphaTween.Completed:Connect(function(state)
+                if state == Enum.PlaybackState.Completed then
+                        alphaLabel.TextTransparency = 1
+                end
+        end)
+        alphaTween:Play()
+end
+
 --------------------------------------------------------------------
 -- Shot listener (registered on InputController)
 --------------------------------------------------------------------
@@ -468,6 +491,22 @@ local function buildGui()
                 Parent = gui,
         }) :: TextLabel
 
+        -- ALPHA tag: gold HP readout under the crosshair while a boss fight runs
+        alphaLabel = mk("TextLabel", {
+                Name = "AlphaTag",
+                AnchorPoint = Vector2.new(0.5, 1),
+                Position = UDim2.new(0.5, 0, 0.5, -48),
+                Size = UDim2.new(0, 220, 0, 20),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = THEME.MaterialGold,
+                TextTransparency = 1,
+                TextStrokeTransparency = 0.5,
+                TextSize = 15,
+                Font = Enum.Font.GothamBlack,
+                Parent = gui,
+        }) :: TextLabel
+
         local traitDefs = {
                 { Pos = UDim2.new(0.5, -9, 0.5, -9), Rot = 45 },
                 { Pos = UDim2.new(0.5, 9, 0.5, -9), Rot = -45 },
@@ -515,6 +554,17 @@ function CrosshairFX.Start()
                         return
                 end
                 if payload.Ok == true then
+                        -- ALPHA boss chip: gold hitmarker + HP readout
+                        local alphaInfo = payload.Alpha
+                        if type(alphaInfo) == "table" then
+                                flashHitmarker(THEME.MaterialGold)
+                                blinkAlpha("ALPHA " .. tostring(alphaInfo.HP) .. " / " .. tostring(alphaInfo.Max))
+                                if Services.SoundController then
+                                        Services.SoundController.Play("Hit")
+                                end
+                                CameraController.Kick()
+                                return
+                        end
                         flashHitmarker(WARM_WHITE)
                         if Services.SoundController then
                                 Services.SoundController.Play("Hit")

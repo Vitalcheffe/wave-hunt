@@ -375,9 +375,72 @@ Config.Codes = {
 }
 
 ----------------------------------------------------------------------
+-- ALPHAS — zone bosses. Rare powered-up variants of a zone's species:
+-- they take several shots to down, flee deeper when hit, and drop a
+-- guaranteed rare catch. Server-wide kill announcement (the chase is
+-- multiplayer: everyone sees the same boss).
+----------------------------------------------------------------------
+Config.Alphas = {
+        SpawnChance = 0.008,     -- per spawn attempt in a zone with a free alpha slot
+        MaxAlivePerZone = 1,
+        Hits = 8,                 -- shots needed to down one
+        HitSpeedMult = 2.4,      -- alpha walk speed (normal wild = 6 studs/s)
+        FleeDepth = 90,          -- flees this many studs deeper into the zone when hit
+        Lifetime = 90,           -- despawns if not downed (the escape story)
+        ValueMult = 3,           -- on top of the guaranteed material floor
+        MaterialFloor = 3,       -- Or minimum on the roll
+        SizeFloor = 2,           -- Grande minimum on the roll
+        AnnounceSpawn = true,    -- broadcast when one spawns
+        AnnounceDown = true,     -- broadcast the kill with the shooter's name
+}
+
+----------------------------------------------------------------------
+-- BESTIARY (codex) — collection tracking per species: which sizes and
+-- materials were EVER caught. Milestones auto-grant when crossed.
+----------------------------------------------------------------------
+Config.Bestiary = {
+        Milestones = {
+                { Species = 6,  Reward = { Cash = 25000 },      Name = "Naturaliste de poche" },
+                { Species = 12, Reward = { Cash = 150000 },     Name = "Naturaliste confirme" },
+                { Species = 18, Reward = { LuckPotion = 10 },  Name = "Naturaliste aguerri" },
+                { Species = 24, Reward = { Cash = 1000000 },   Name = "Codex complet" },
+                { Variants = 25,  Reward = { Cash = 50000 },    Name = "Collectionneur" },
+                { Variants = 60,  Reward = { LuckPotion = 10 },Name = "Archiviste" },
+                { Variants = 120, Reward = { Cash = 500000 },   Name = "Bibliotheca" },
+        },
+}
+
+----------------------------------------------------------------------
+-- OFFLINE INCOME — ranches keep producing while you are away (half rate,
+-- capped). The cap grows with rebirths so long-term players bank more.
+----------------------------------------------------------------------
+Config.OfflineIncome = {
+        MinAway = 600,            -- 10 min away before it kicks in
+        Rate = 0.5,               -- half the live income rate
+        BaseCapHours = 2,         -- everyone gets at least 2 h of banking
+        CapPerRebirthHours = 0.5, -- +30 min per rebirth
+        MaxCapHours = 8,           -- hard ceiling
+}
+
+----------------------------------------------------------------------
+-- GOLDEN HOUR — server-wide surge: luck x2 and ranch income x1.5 for
+-- everyone at once. Random interval, announced to all players. The whole
+-- server hunts together: communal spike on top of the solo loop.
+----------------------------------------------------------------------
+Config.GoldenHour = {
+        FirstDelay = 240,         -- first surge happens 4 min after boot
+        MinInterval = 900,        -- 15 min between surges (min)
+        MaxInterval = 1500,       -- 25 min (max)
+        Duration = 90,            -- surge length
+        LuckMult = 2,             -- luck rolls during the surge (applied pre-cap)
+        IncomeMult = 1.5,         -- ranch income during the surge
+}
+
+----------------------------------------------------------------------
 -- STATS / QUESTS / ACHIEVEMENTS (consumed via EventHub "stat" events)
 -- AddStat keys: Shots, Kills, Grabs, Steals, Delivers, DummyHits,
--- WaveSurvived (additive) + BestLuck, RangeReached, SpeciesSeen (max-type)
+-- WaveSurvived, AlphaKills (additive) + BestLuck, RangeReached,
+-- SpeciesSeen, VariantsSeen (max-type)
 ----------------------------------------------------------------------
 Config.Quests = {
         DailyCount = 3,
@@ -392,6 +455,7 @@ Config.Quests = {
                 { Id = "luck25",    Type = "BestLuck",     Goal = 25,   Reward = { Cash = 10000 },     Desc = "Decroche un LUCK x25 ou plus" },
                 { Id = "luck50",    Type = "BestLuck",     Goal = 50,   Reward = { LuckPotion = 5 },   Desc = "Decroche un LUCK x50 ou plus" },
                 { Id = "shots80",   Type = "Shots",        Goal = 80,   Reward = { Cash = 5000 },      Desc = "Tire 80 fois" },
+                { Id = "alpha1",    Type = "AlphaKills",   Goal = 1,    Reward = { Cash = 15000 },     Desc = "Abats un Alpha" },
         },
         Achievements = {
                 { Id = "first_kill",   Type = "Kills",        Goal = 1,     Reward = { Cash = 200 },      Name = "Premiere prise" },
@@ -406,6 +470,10 @@ Config.Quests = {
                 { Id = "rebirth_1",    Type = "Rebirths",     Goal = 1,     Reward = { Cash = 100000 },   Name = "Renaissance" },
                 { Id = "rebirth_5",    Type = "Rebirths",     Goal = 5,     Reward = { Cash = 5000000 },  Name = "Cycle eternel" },
                 { Id = "range_30000",  Type = "RangeReached", Goal = 30000, Reward = { Cash = 3000000 },  Name = "Ouvre-Marais" },
+                { Id = "alpha_1",      Type = "AlphaKills",  Goal = 1,     Reward = { Cash = 500000 },   Name = "Tueur d'Alpha" },
+                { Id = "alpha_10",     Type = "AlphaKills",  Goal = 10,    Reward = { LuckPotion = 15 }, Name = "Fleau des Alphas" },
+                { Id = "variants_30",   Type = "VariantsSeen", Goal = 30,   Reward = { Cash = 300000 },   Name = "Oeil du collectionneur" },
+                { Id = "variants_80",   Type = "VariantsSeen", Goal = 80,   Reward = { Cash = 2000000 }, Name = "Codex vivant" },
         },
 }
 
@@ -525,6 +593,10 @@ Config.Remotes = {
         RE_QuestUpdated = "RE_QuestUpdated",
         RE_TutorialStep = "RE_TutorialStep",
         RE_Notify = "RE_Notify",
+
+        RF_GetBestiary = "RF_GetBestiary",
+        RE_BestiaryUpdated = "RE_BestiaryUpdated",
+        RE_EventBanner = "RE_EventBanner",
 }
 
 ----------------------------------------------------------------------

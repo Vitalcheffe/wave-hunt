@@ -209,6 +209,86 @@ local function updateWavePill(phase: string, typeName: string, countdown: number
 end
 
 --------------------------------------------------------------------
+-- Golden Hour banner (below the wave pill) + alpha alert toasts
+--------------------------------------------------------------------
+
+local goldenPill: Frame
+local goldenLabel: TextLabel
+local goldenRunning = false
+
+local function buildGoldenBanner()
+        goldenPill = frame({
+                Name = "GoldenBanner",
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.new(0.5, 0, 0, 58),
+                Size = UDim2.new(0, 430, 0, 34),
+                BackgroundColor3 = THEME.MaterialGold,
+                BackgroundTransparency = 0.1,
+                Visible = false,
+                Parent = gui,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(1, 0), Parent = goldenPill })
+        mk("UIStroke", { Color = THEME.AccentDark, Thickness = 1.5, Transparency = 0.3, Parent = goldenPill })
+        goldenLabel = label({
+                Size = UDim2.new(1, -16, 1, 0),
+                Position = UDim2.new(0, 8, 0, 0),
+                BackgroundTransparency = 1,
+                Text = "HEURE D'OR",
+                TextColor3 = Color3.fromRGB(50, 40, 20),
+                TextScaled = true,
+                Font = Enum.Font.GothamBlack,
+                Parent = goldenPill,
+        })
+end
+
+-- server-wide surge countdown (one driver at a time)
+local function startGoldenCountdown(duration: number)
+        if goldenRunning then
+                return
+        end
+        goldenRunning = true
+        task.spawn(function()
+                local endsAt = os.clock() + duration
+                while os.clock() < endsAt do
+                        local left = math.ceil(endsAt - os.clock())
+                        goldenLabel.Text = "HEURE D'OR ! Chance x2 - Revenus x1.5 - " .. tostring(left) .. " s"
+                        task.wait(1)
+                end
+                goldenRunning = false
+                goldenPill.Visible = false
+        end)
+end
+
+local function onEventBanner(payload: { [string]: any })
+        if type(payload) ~= "table" then
+                return
+        end
+        local kind = payload.Kind
+        if kind == "GoldenHour" then
+                if payload.Phase == "Start" then
+                        goldenPill.Visible = true
+                        startGoldenCountdown(tonumber(payload.Duration) or 90)
+                else
+                        goldenPill.Visible = false
+                end
+        elseif kind == "AlphaSpawn" then
+                if Services.Notifications then
+                        Services.Notifications.Show(
+                                "ALERTE ALPHA : " .. tostring(payload.Species) .. " rode en Zone " .. tostring(payload.Zone) .. " !",
+                                "info"
+                        )
+                end
+        elseif kind == "AlphaDown" then
+                if Services.Notifications then
+                        Services.Notifications.Show(
+                                tostring(payload.By) .. " a abattu l'ALPHA " .. tostring(payload.Species) .. " !",
+                                "success"
+                        )
+                end
+        end
+end
+
+--------------------------------------------------------------------
 -- Weapon bar (bottom-center)
 --------------------------------------------------------------------
 
@@ -1177,6 +1257,7 @@ function UIController.Init(services: { [string]: any })
 
         buildHUD()
         buildWaveBanner()
+        buildGoldenBanner()
         buildWeaponBar()
         buildOverlays()
         buildRanchPanel()
@@ -1362,6 +1443,7 @@ function UIController.Init(services: { [string]: any })
         Services.RemoteService.Event(Config.Remotes.RE_RanchUpdated).OnClientEvent:Connect(function(_payload)
                 refreshAll()
         end)
+        Services.RemoteService.Event(Config.Remotes.RE_EventBanner).OnClientEvent:Connect(onEventBanner)
 
         zoneFogLoop()
 

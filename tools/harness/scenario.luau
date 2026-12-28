@@ -29,7 +29,7 @@ local MODULE_NAMES = {
         "WaveService", "WeaponService", "CaptureService", "RanchService",
         "TrainingService", "UpgradeService", "RebirthService", "MonetizationService",
         "LeaderboardService", "SecurityService", "QuestService", "SelfTest",
-        "CreatureRecipes",
+        "AlphaService", "BestiaryService", "EventService", "CreatureRecipes",
 }
 
 local function scriptFor(name: string, parent: any): any
@@ -81,7 +81,7 @@ local function loadByName(name: string): any
                 scriptInst, Mock.game, Mock.workspace, requireInstance,
                 Mock.Instance, Mock.Color3, Mock.ColorSequence, Mock.CFrame, Mock.Enum, Mock.RaycastParams,
                 Mock.NumberRange, Mock.NumberSequence, Mock.NumberSequenceKeypoint,
-                Mock.Random, Mock.TweenInfo, Mock.UDim2, Mock.Vector2, Mock.Vector3,
+                Mock.Random, Mock.TweenInfo, Mock.UDim, Mock.UDim2, Mock.Vector2, Mock.Vector3,
                 Mock.os, Mock.task, print, Mock.warn
         )
         return loaded[name]
@@ -129,6 +129,8 @@ local SpeciesService = loaded.SpeciesService
 local CaptureService = loaded.CaptureService
 local MapService = loaded.MapService
 local WaveService = loaded.WaveService
+local AlphaService = loaded.AlphaService
+local EventService = loaded.EventService
 
 local function remote(name: string): any
         for _, inst in ipairs(Mock.Remotes:GetChildren()) do
@@ -390,6 +392,182 @@ if receiptHandler then
                 check("unknown product grants default pack", ok2 == true and decision2 ~= nil and rawget(decision2, "Name") == "PurchaseGranted")
         end
 end
+
+----------------------------------------------------------------------
+-- SCENARIO 12 — ALPHA boss fight end to end
+----------------------------------------------------------------------
+
+print(string.format("[%.2fs] == scenario 12: alpha boss ==", os.clock() - REAL_T0))
+
+-- live zone-1 alpha (stray spawns happen during the long sims) or force one.
+-- Stray candidates need >30 s of lifetime left or the fight expires mid-way;
+-- ExpiresAt was computed against the MOCK clock, compare with Mock.simTime().
+local function findZoneAlpha(zoneIndex: number): any
+        for _, child in ipairs(world.Folder:GetChildren()) do
+                local kind = child:GetAttribute("Kind")
+                local id = child:GetAttribute("AnimalId")
+                if kind == "Alpha" and id then
+                        local animal = SpeciesService.GetAnimal(id)
+                        if animal and not animal.Dead and animal.Zone == zoneIndex then
+                                if (animal.ExpiresAt - Mock.simTime()) > 30 then
+                                        return animal
+                                end
+                        end
+                end
+        end
+        return nil
+end
+
+local alpha = findZoneAlpha(1)
+local forced = alpha == nil
+if forced then
+        -- the random roll is retried: 0.8%/attempt, zone slot is free
+        for _ = 1, 3000 do
+                alpha = AlphaService.MaybeSpawn(1)
+                if alpha then
+                        break
+                end
+        end
+end
+check("alpha available (found or forced)", alpha ~= nil, "MaybeSpawn never rolled true")
+if alpha then
+        check("alpha registered in world registry", SpeciesService.GetAnimal(alpha.Id) ~= nil)
+        check("alpha full HP", alpha.HP == 8, "HP=" .. tostring(alpha.HP))
+        if forced then
+                local alphaBanner = Mock.lastClientPayloads["RE_EventBanner"]
+                check("alpha spawn announced server-wide", alphaBanner ~= nil and alphaBanner.Kind == "AlphaSpawn",
+                        "banner=" .. tostring(alphaBanner and alphaBanner.Kind))
+        end
+
+        -- chase the boss: it flees deeper on every hit, reposition each shot
+        local rootA2 = Mock.rootOf(bob) or Mock.rootOf(alice)
+        local shooter = bob or alice
+        local profileS = DataManager.GetProfile(shooter)
+        for _ = 1, 7 do
+                local alphaPos = alpha.Model:GetPivot().Position
+                if rootA2 then
+                        rootA2.Position = Mock.Vector3.new(alphaPos.X, 3, alphaPos.Z - 30)
+                end
+                fireRemote.OnServerEvent:Fire(shooter, { TargetKind = "Alpha", TargetId = alpha.Id, Distance = 30 })
+                Mock.run(0.35)
+        end
+        local shotPayload = Mock.lastClientPayloads["RE_ShotResult"]
+        local chipOk = shotPayload ~= nil and type(shotPayload.Alpha) == "table" and shotPayload.Alpha.HP == 1
+        check("7 chips left the boss at 1 HP (client got Alpha HP payload)", chipOk,
+                "payload=" .. tostring(shotPayload and shotPayload.Alpha and shotPayload.Alpha.HP))
+        check("alpha still standing after 7 hits", alpha.HP == 1, "HP=" .. tostring(alpha.HP))
+        check("alphaKills stat not yet counted", profileS.Stats.AlphaKills == 0)
+
+        -- the killing blow resolves the capture pipeline with alpha floors
+        local alphaPos = alpha.Model:GetPivot().Position
+        if rootA2 then
+                rootA2.Position = Mock.Vector3.new(alphaPos.X, 3, alphaPos.Z - 30)
+        end
+        fireRemote.OnServerEvent:Fire(shooter, { TargetKind = "Alpha", TargetId = alpha.Id, Distance = 30 })
+        Mock.run(0.35)
+        check("alpha down: stat counted", profileS.Stats.AlphaKills == 1, "stat=" .. tostring(profileS.Stats.AlphaKills))
+        local alphaCatch = Mock.lastClientPayloads["RE_CaptureResult"]
+        check("alpha capture result flagged", alphaCatch ~= nil and alphaCatch.Alpha == true)
+        check("alpha floors applied (Grande + Or minimum)",
+                alphaCatch ~= nil and (alphaCatch.SizeIdx or 1) >= 2 and (alphaCatch.MaterialIdx or 1) >= 3,
+                "size=" .. tostring(alphaCatch and alphaCatch.SizeIdx) .. " mat=" .. tostring(alphaCatch and alphaCatch.MaterialIdx))
+        check("alpha value carries the x3 multiplier",
+                alphaCatch ~= nil and alphaCatch.Value >= alphaCatch.Species.Value * 2 * 8 * 3,
+                "value=" .. tostring(alphaCatch and alphaCatch.Value))
+        local downBanner = Mock.lastClientPayloads["RE_EventBanner"]
+        check("alpha kill announced with the shooter name",
+                downBanner ~= nil and downBanner.Kind == "AlphaDown" and downBanner.By == "Bob",
+                "banner=" .. tostring(downBanner and downBanner.Kind) .. " by=" .. tostring(downBanner and downBanner.By))
+
+        -- the codex recorded the alpha species with its rolled combo
+        local bestiaryEntry = profileS.Bestiary[alpha.Species.Id]
+        check("codex marked the alpha species", bestiaryEntry ~= nil)
+        check("codex material at least Or", bestiaryEntry ~= nil and bestiaryEntry.Materials[3] == true)
+end
+
+----------------------------------------------------------------------
+-- SCENARIO 13 — Golden Hour server-wide surge
+----------------------------------------------------------------------
+
+print(string.format("[%.2fs] == scenario 13: golden hour ==", os.clock() - REAL_T0))
+
+check("golden hour starts inactive", EventService.IsActive() == false)
+check("golden hour idle multipliers are neutral",
+        EventService.LuckMult() == 1 and EventService.IncomeMult() == 1)
+
+-- FirstDelay is 240 s of sim time; the surge defers past an active wave, so
+-- wait adaptively (bounded) until the service reports itself active.
+local waited = 0
+while not EventService.IsActive() and waited < 200 do
+        Mock.run(5)
+        waited += 5
+end
+check("golden hour became active", EventService.IsActive() == true, "waited " .. tostring(waited) .. "s")
+check("golden multipliers live", EventService.LuckMult() == 2 and EventService.IncomeMult() == 1.5,
+        "luck=" .. tostring(EventService.LuckMult()) .. " income=" .. tostring(EventService.IncomeMult()))
+
+-- banner traffic reached every client (log-based: stray alpha broadcasts may
+-- overwrite the LAST payload, the client log keeps them all)
+local bannerSent = false
+for _, entry in ipairs(Mock.clientLog) do
+        if string.find(entry, "RE_EventBanner", 1, true) then
+                bannerSent = true
+                break
+        end
+end
+check("event banners broadcast to all clients", bannerSent)
+
+-- surge runs its 90 s then goes quiet (bounded adaptive wait again)
+local runWhile = 0
+while EventService.IsActive() and runWhile < 200 do
+        Mock.run(5)
+        runWhile += 5
+end
+check("golden hour ended", EventService.IsActive() == false, "ran " .. tostring(runWhile) .. "s")
+check("golden multipliers back to neutral",
+        EventService.LuckMult() == 1 and EventService.IncomeMult() == 1)
+
+----------------------------------------------------------------------
+-- SCENARIO 14 — offline income on rejoin
+----------------------------------------------------------------------
+
+print(string.format("[%.2fs] == scenario 14: offline income ==", os.clock() - REAL_T0))
+
+-- Alice left in scenario 10 with an empty ranch (rebirth wiped animals):
+-- seed her saved entry with one animal + a 2h-old LastSeenAt, then rejoin.
+local store = Mock.storedData("WaveHunt_v1")
+local aliceSave = store and store["Player_1001"]
+check("alice saved entry available", aliceSave ~= nil)
+if aliceSave then
+        table.insert(aliceSave.Animals, { 1, 1, 1, 60 })
+        aliceSave.LastSeenAt = os.time() - 7200 -- away for 2 hours
+        local alice2 = Mock.addPlayer(1001, "Alice")
+        Mock.run(3) -- auto-reclaim + offline grant happen at t+2s
+        local profileA2 = DataManager.GetProfile(alice2)
+        check("rejoined profile loaded", profileA2 ~= nil)
+        check("seeded animal restored", profileA2 ~= nil and #profileA2.Animals >= 1)
+        -- cap math: 2h away, cap = 2h + 0.5h per rebirth (she has 1) -> 7200 s
+        -- income = 1 $/s base x2 (rebirth) = 2 -> grant = 2 x 0.5 x 7200 = 7200
+        -- (+ a few live income ticks while the 3 s rejoin window plays out)
+        check("offline income granted and matches the capped formula",
+                profileA2 ~= nil and profileA2.Cash >= 7200 and profileA2.Cash <= 7250,
+                "cash=" .. tostring(profileA2 and profileA2.Cash))
+        Mock.removePlayer(alice2)
+        Mock.run(1)
+end
+
+----------------------------------------------------------------------
+-- SCENARIO 15 — codex snapshot over the remote
+----------------------------------------------------------------------
+
+print(string.format("[%.2fs] == scenario 15: codex snapshot ==", os.clock() - REAL_T0))
+
+local getBestiary = remote("RF_GetBestiary")
+local snap = getBestiary:InvokeServer(bob)
+check("bestiary snapshot is a table", type(snap) == "table")
+check("bestiary snapshot counts species", type(snap) == "table" and type(snap.SpeciesCount) == "number")
+check("bestiary snapshot lists species", type(snap) == "table" and type(snap.Species) == "table" and #snap.Species >= 1)
+check("bestiary snapshot tracks variants", type(snap) == "table" and type(snap.VariantCount) == "number")
 
 ----------------------------------------------------------------------
 -- final sweep: one more minute of pure simulation

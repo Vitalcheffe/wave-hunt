@@ -213,7 +213,52 @@ function RanchService.ComputeIncome(player: Player): number
         if chest then
                 income *= 2
         end
+        -- server-wide Golden Hour surge applies to everyone's production
+        if Services.EventService then
+                income *= Services.EventService.IncomeMult()
+        end
         return income
+end
+
+--------------------------------------------------------------------
+-- Offline income: ranches keep producing while you are away (half rate,
+-- capped; the cap grows with rebirths). Granted once on rejoin.
+--------------------------------------------------------------------
+
+function RanchService.GrantOfflineIncome(player: Player): number
+        local profile = Services.DataManager.GetProfile(player)
+        if not profile then
+                return 0
+        end
+        local lastSeen = tonumber(profile.LastSeenAt) or 0
+        if lastSeen <= 0 then
+                return 0
+        end
+        local away = os.time() - lastSeen
+        if away < Config.OfflineIncome.MinAway then
+                return 0
+        end
+        local income = RanchService.ComputeIncome(player)
+        if income <= 0 then
+                return 0
+        end
+        local capHours = math.min(
+                Config.OfflineIncome.BaseCapHours + profile.Rebirths * Config.OfflineIncome.CapPerRebirthHours,
+                Config.OfflineIncome.MaxCapHours
+        )
+        local effectiveSeconds = math.min(away, capHours * 3600)
+        local grant = math.floor(income * Config.OfflineIncome.Rate * effectiveSeconds)
+        if grant <= 0 then
+                return 0
+        end
+        Services.DataManager.AddCash(player, grant)
+        local hours = effectiveSeconds / 3600
+        Services.RemoteService.Notify(
+                player,
+                string.format("Production hors-ligne : +%s $ (%.1f h banked)", Util.Short(grant), hours),
+                "success"
+        )
+        return grant
 end
 
 --------------------------------------------------------------------

@@ -28,7 +28,7 @@ PARAMS = [
     "script", "game", "workspace", "require", "Instance",
     "Color3", "ColorSequence", "CFrame", "Enum", "RaycastParams",
     "NumberRange", "NumberSequence", "NumberSequenceKeypoint",
-    "Random", "TweenInfo", "UDim2", "Vector2", "Vector3",
+    "Random", "TweenInfo", "UDim", "UDim2", "Vector2", "Vector3",
     "os", "task", "print", "warn",
 ]
 
@@ -38,10 +38,13 @@ MODULES = [
     ("src/ReplicatedStorage/Shared/Config.lua", "Shared/Config"),
     ("src/ReplicatedStorage/Shared/Util.lua", "Shared/Util"),
     ("src/ServerScriptService/Server/Main.server.lua", "Server/Main.server"),
+    ("src/ServerScriptService/Server/Modules/AlphaService.lua", "Modules/AlphaService"),
+    ("src/ServerScriptService/Server/Modules/BestiaryService.lua", "Modules/BestiaryService"),
     ("src/ServerScriptService/Server/Modules/CaptureService.lua", "Modules/CaptureService"),
     ("src/ServerScriptService/Server/Modules/CreatureRecipes.lua", "Modules/CreatureRecipes"),
     ("src/ServerScriptService/Server/Modules/DataManager.lua", "Modules/DataManager"),
     ("src/ServerScriptService/Server/Modules/EventHub.lua", "Modules/EventHub"),
+    ("src/ServerScriptService/Server/Modules/EventService.lua", "Modules/EventService"),
     ("src/ServerScriptService/Server/Modules/LeaderboardService.lua", "Modules/LeaderboardService"),
     ("src/ServerScriptService/Server/Modules/MapService.lua", "Modules/MapService"),
     ("src/ServerScriptService/Server/Modules/MonetizationService.lua", "Modules/MonetizationService"),

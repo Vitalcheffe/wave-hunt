@@ -35,6 +35,7 @@ local CrosshairFX = require(Modules:WaitForChild("CrosshairFX"))
 local DiceFXController = require(Modules:WaitForChild("DiceFXController"))
 local QuestUI = require(Modules:WaitForChild("QuestUI"))
 local TutorialController = require(Modules:WaitForChild("TutorialController"))
+local CodexUI = require(Modules:WaitForChild("CodexUI"))
 
 local Services: { [string]: any } = {}
 Services.RemoteService = RemoteProxy
@@ -51,6 +52,7 @@ Services.InputController = InputController
 Services.CrosshairFX = CrosshairFX
 Services.DiceFX = DiceFXController
 Services.QuestUI = QuestUI
+Services.CodexUI = CodexUI
 
 CameraController.Init(Services)
 InputController.Init(Services)
@@ -63,6 +65,8 @@ CrosshairFX.Start()
 DiceFXController.Init(Services)
 QuestUI.Init(Services)
 QuestUI.Start()
+CodexUI.Init(Services)
+CodexUI.Start()
 TutorialController.Init(Services)
 
 print("[WaveHunt] client bootstrap complete")

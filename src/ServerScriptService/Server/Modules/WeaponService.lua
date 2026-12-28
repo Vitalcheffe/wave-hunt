@@ -39,6 +39,10 @@ function WeaponService.ComputeLuck(faces: { number }, player: Player): number
         if Services.MonetizationService.IsPotionActive(player) then
                 luck *= Config.DevProductRewards.LuckyPotion.Mult
         end
+        -- server-wide Golden Hour surge (pre-cap, same as every other boost)
+        if Services.EventService then
+                luck *= Services.EventService.LuckMult()
+        end
         -- LUCK is capped: keeps rare tiers rare even with 4 dice + every boost stacked
         -- (see docs/BALANCE.md, constat 2 - saturation de la chance)
         return Util.Clamp(luck, 1, Config.Dice.LuckCap)
@@ -158,6 +162,26 @@ local function onFire(player: Player, payload: any)
                 return
         end
 
+        -- ALPHA bosses: shots chip HP first; the kill resolves on the last hit.
+        -- "hit" = boss still standing (feedback only), nil = it just expired,
+        -- "down" = fall through and resolve the kill with the alpha floors.
+        if animal.Kind == "Alpha" then
+                local outcome = Services.AlphaService.OnShot(player, animal)
+                if outcome == "hit" then
+                        Services.DataManager.AddStat(player, "Shots", 1)
+                        Services.TrainingService.AddHitRange(player, Config.Range.RangePerShot)
+                        Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, {
+                                Ok = true,
+                                TargetId = targetId,
+                                Alpha = Services.AlphaService.GetHPInfo(animal),
+                        })
+                        return
+                elseif outcome == nil then
+                        Services.RemoteService.Event(Config.Remotes.RE_ShotResult):FireClient(player, { Ok = false, Reason = "GONE" })
+                        return
+                end
+        end
+
         -- resolve species (mystery crates roll from higher zones)
         local species
         if animal.Kind == "Mystery" then
@@ -172,9 +196,18 @@ local function onFire(player: Player, payload: any)
         local luck = WeaponService.ComputeLuck(faces, player)
         local sizeIdx = WeaponService.RollFactor(Config.Sizes, luck)
         local materialIdx = WeaponService.RollFactor(Config.Materials, luck)
+        -- alpha floors: the boss kill is always at least Grande + Or
+        local alphaKill = animal.Kind == "Alpha"
+        if alphaKill then
+                sizeIdx = math.max(sizeIdx, Config.Alphas.SizeFloor)
+                materialIdx = math.max(materialIdx, Config.Alphas.MaterialFloor)
+        end
         local size = Config.Sizes[sizeIdx]
         local material = Config.Materials[materialIdx]
         local value = species.Value * size.Mult * material.Mult
+        if alphaKill then
+                value *= Config.Alphas.ValueMult
+        end
 
         -- stat events: shots/kills feed quests, achievements and the tutorial
         Services.DataManager.AddStat(player, "Shots", 1)
@@ -195,6 +228,7 @@ local function onFire(player: Player, payload: any)
                 Luck = luck,
                 Dice = faces,
                 Pos = targetPos,
+                Alpha = alphaKill,
                 Species = {
                         Id = species.Id,
                         Name = species.Name,
@@ -220,6 +254,9 @@ local function onFire(player: Player, payload: any)
                 MaterialIdx = materialIdx,
                 Value = value,
         })
+
+        -- codex: every roll teaches the bestiary its (size x material) combo
+        Services.BestiaryService.OnCapture(player, species.Id, sizeIdx, materialIdx)
 end
 
 --------------------------------------------------------------------

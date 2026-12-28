@@ -26,6 +26,9 @@ local RebirthService = require(Modules:WaitForChild("RebirthService"))
 local MonetizationService = require(Modules:WaitForChild("MonetizationService"))
 local SecurityService = require(Modules:WaitForChild("SecurityService"))
 local QuestService = require(Modules:WaitForChild("QuestService"))
+local AlphaService = require(Modules:WaitForChild("AlphaService"))
+local BestiaryService = require(Modules:WaitForChild("BestiaryService"))
+local EventService = require(Modules:WaitForChild("EventService"))
 local SelfTest = require(Modules:WaitForChild("SelfTest"))
 
 SelfTest.Run()
@@ -52,6 +55,9 @@ local function initAll()
         Services.LeaderboardService = LeaderboardService
         Services.SecurityService = SecurityService
         Services.QuestService = QuestService
+        Services.AlphaService = AlphaService
+        Services.BestiaryService = BestiaryService
+        Services.EventService = EventService
 
         DataManager.Init()
         MapService.Init()
@@ -67,6 +73,9 @@ local function initAll()
         MonetizationService.Init(Services)
         SecurityService.Init(Services)
         QuestService.Init(Services)
+        AlphaService.Init(Services)
+        BestiaryService.Init(Services)
+        EventService.Init(Services)
 
         DataManager.Start()
         SpeciesService.Start()
@@ -76,6 +85,7 @@ local function initAll()
         LeaderboardService.Start()
         SecurityService.Start()
         QuestService.Start()
+        EventService.Start()
 end
 
 initAll()
@@ -95,6 +105,8 @@ local function onPlayerAdded(player: Player)
                 if not profile or not world then
                         return
                 end
+                -- offline income first: the ranch produced while they were away
+                RanchService.GrantOfflineIncome(player)
                 for _, ranch in ipairs(world.Ranches) do
                         if ranch.Owner == player then
                                 return

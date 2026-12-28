@@ -46,8 +46,13 @@ local function newProfile(): { [string]: any }
                         SpeciesSeen = 0,
                         RangeReached = 0,
                         Rebirths = 0,
+                        AlphaKills = 0,
+                        VariantsSeen = 0,
                 },
                 SpeciesSeenMap = {},
+                Bestiary = {},
+                BestiaryMilestones = {},
+                LastSeenAt = 0,
                 Quests = { Date = "", Entries = {} },
                 Achievements = {},
                 Streak = { LastDay = 0, Count = 0, ClaimedToday = false },
@@ -91,7 +96,7 @@ function DataManager.AddCash(player: Player, amount: number)
 end
 
 -- MAX-type stat keys: the profile value is max(current, incoming absolute value)
-local MAX_STATS: { [string]: boolean } = { BestLuck = true, RangeReached = true, SpeciesSeen = true }
+local MAX_STATS: { [string]: boolean } = { BestLuck = true, RangeReached = true, SpeciesSeen = true, VariantsSeen = true }
 
 -- Central stat mutation. Fires EventHub "stat" so quests / achievements /
 -- tutorial react without any of the producer modules knowing about them.
@@ -168,6 +173,25 @@ local function serialize(profile: { [string]: any }): { [string]: any }
         for speciesId, _seen in pairs(profile.SpeciesSeenMap) do
                 table.insert(speciesSeen, speciesId)
         end
+        -- codex: compact arrays { speciesId, {sizeIdxs}, {materialIdxs}, count }
+        local bestiary = {}
+        for speciesId, entry in pairs(profile.Bestiary) do
+                local sizes = {}
+                for idx in pairs(entry.Sizes) do
+                        table.insert(sizes, idx)
+                end
+                local materials = {}
+                for idx in pairs(entry.Materials) do
+                        table.insert(materials, idx)
+                end
+                table.insert(bestiary, { speciesId, sizes, materials, entry.Count })
+        end
+        local bestiaryMilestones = {}
+        for key, granted in pairs(profile.BestiaryMilestones) do
+                if granted then
+                        table.insert(bestiaryMilestones, key)
+                end
+        end
         local questEntries = {}
         for _, entry in ipairs(profile.Quests.Entries) do
                 table.insert(questEntries, { entry.Id, entry.Progress, entry.Claimed })
@@ -195,6 +219,9 @@ local function serialize(profile: { [string]: any }): { [string]: any }
                 Cash = profile.Cash,
                 Stats = profile.Stats,
                 SpeciesSeen = speciesSeen,
+                Bestiary = bestiary,
+                BestiaryMilestones = bestiaryMilestones,
+                LastSeenAt = os.time(),
                 Quests = { Date = profile.Quests.Date, Entries = questEntries },
                 Achievements = achievements,
                 Streak = { LastDay = profile.Streak.LastDay, Count = profile.Streak.Count, ClaimedToday = profile.Streak.ClaimedToday },
@@ -292,6 +319,44 @@ local function deserialize(data: { [string]: any }?): { [string]: any }
                                 profile.SpeciesSeenMap[speciesId] = true
                         end
                 end
+        end
+        if type(data.Bestiary) == "table" then
+                for _, entry in ipairs(data.Bestiary) do
+                        if type(entry) == "table" and type(entry[1]) == "number" then
+                                local sizes = {}
+                                if type(entry[2]) == "table" then
+                                        for _, idx in ipairs(entry[2]) do
+                                                if type(idx) == "number" then
+                                                        sizes[Util.Clamp(idx, 1, #Config.Sizes)] = true
+                                                end
+                                        end
+                                end
+                                local materials = {}
+                                if type(entry[3]) == "table" then
+                                        for _, idx in ipairs(entry[3]) do
+                                                if type(idx) == "number" then
+                                                        materials[Util.Clamp(idx, 1, #Config.Materials)] = true
+                                                end
+                                        end
+                                end
+                                local count = tonumber(entry[4]) or 0
+                                profile.Bestiary[entry[1]] = {
+                                        Sizes = sizes,
+                                        Materials = materials,
+                                        Count = math.max(0, math.floor(count)),
+                                }
+                        end
+                end
+        end
+        if type(data.BestiaryMilestones) == "table" then
+                for _, key in ipairs(data.BestiaryMilestones) do
+                        if type(key) == "string" then
+                                profile.BestiaryMilestones[key] = true
+                        end
+                end
+        end
+        if type(data.LastSeenAt) == "number" and data.LastSeenAt > 0 then
+                profile.LastSeenAt = math.floor(data.LastSeenAt)
         end
         if type(data.Quests) == "table" and type(data.Quests.Date) == "string" and type(data.Quests.Entries) == "table" then
                 profile.Quests.Date = data.Quests.Date

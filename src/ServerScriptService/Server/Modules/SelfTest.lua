@@ -163,6 +163,79 @@ local function buildChecks(): { Check }
                 return true
         end })
 
+        table.insert(checks, { Name = "alphas: coups>=2, planchers valides, chance > 0", Fn = function()
+                local a = Config.Alphas
+                if a.Hits < 2 or a.SpawnChance <= 0 or a.MaxAlivePerZone < 1 then
+                        return false
+                end
+                if a.SizeFloor < 1 or a.SizeFloor > #Config.Sizes then
+                        return false
+                end
+                if a.MaterialFloor < 1 or a.MaterialFloor > #Config.Materials then
+                        return false
+                end
+                if a.ValueMult <= 1 or a.Lifetime <= 0 or a.FleeDepth <= 0 then
+                        return false
+                end
+                return true
+        end })
+
+        table.insert(checks, { Name = "codex: jalons uniques et atteignables", Fn = function()
+                local seen = {}
+                for _, m in ipairs(Config.Bestiary.Milestones) do
+                        local key = nil
+                        if m.Species then
+                                key = "s" .. m.Species
+                                if m.Species < 1 or m.Species > #Config.Species then
+                                        return false
+                                end
+                        elseif m.Variants then
+                                key = "v" .. m.Variants
+                                if m.Variants < 1 then
+                                        return false
+                                end
+                        else
+                                return false
+                        end
+                        if seen[key] then
+                                return false
+                        end
+                        seen[key] = true
+                        if type(m.Reward) ~= "table" or type(m.Name) ~= "string" then
+                                return false
+                        end
+                end
+                return true
+        end })
+
+        table.insert(checks, { Name = "hors-ligne: taux dans (0,1], plafonds positifs", Fn = function()
+                local o = Config.OfflineIncome
+                if o.Rate <= 0 or o.Rate > 1 then
+                        return false
+                end
+                if o.MinAway <= 0 or o.BaseCapHours <= 0 or o.CapPerRebirthHours < 0 then
+                        return false
+                end
+                if o.MaxCapHours < o.BaseCapHours then
+                        return false
+                end
+                return true
+        end })
+
+        table.insert(checks, { Name = "heure doree: multiplicateurs > 1, intervalles coherents", Fn = function()
+                local g = Config.GoldenHour
+                if g.LuckMult <= 1 or g.IncomeMult <= 1 then
+                        return false
+                end
+                if g.MinInterval <= g.Duration or g.MaxInterval < g.MinInterval then
+                        return false
+                end
+                if g.Duration <= 0 or g.FirstDelay <= 0 then
+                        return false
+                end
+                return true
+        end })
+
         return checks
 end
 
