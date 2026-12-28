@@ -1,5 +1,12 @@
 --!strict
 -- WAVE HUNT — Main.client.lua: bootstraps the client controllers.
+--
+-- Boot order matters:
+--   Notifications + Sound + Dock first (shared plumbing),
+--   then UIController (HUD/panels, registers Shop/Ranch/Settings in the dock),
+--   then feel controllers (camera/input/crosshair),
+--   then retention layers (dice fx, quests, codex — register their dock entries),
+--   finally the tutorial.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayerScripts = script.Parent :: Instance
@@ -36,14 +43,18 @@ local DiceFXController = require(Modules:WaitForChild("DiceFXController"))
 local QuestUI = require(Modules:WaitForChild("QuestUI"))
 local TutorialController = require(Modules:WaitForChild("TutorialController"))
 local CodexUI = require(Modules:WaitForChild("CodexUI"))
+local Dock = require(Modules:WaitForChild("Dock"))
 
 local Services: { [string]: any } = {}
 Services.RemoteService = RemoteProxy
 Services.SoundController = SoundController
 Services.Notifications = Notifications
+Services.Dock = Dock
+Services.UIController = UIController
 
 Notifications.Init(Services)
 SoundController.Init(Services)
+Dock.Init(Services)
 UIController.Init(Services)
 
 -- shooting feel: camera aim -> input pipeline -> crosshair/tracers

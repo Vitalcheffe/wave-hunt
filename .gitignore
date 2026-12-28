@@ -7,6 +7,8 @@ sourcemap.json
 luau-bin/
 luau.zip
 luau-lsp.zip
+rojo-bin/
+rojo.zip
 tools/globalTypes.d.luau
 
 # OS

@@ -527,9 +527,35 @@ local SIGNAL_NAMES: { [string]: boolean } = {
         -- auto-created on access so services can connect during boot; the harness
         -- fires them later to simulate client calls
         OnServerEvent = true,
+        OnClientEvent = true,
+        -- client input + render signals (client harness)
+        InputBegan = true,
+        InputChanged = true,
+        InputEnded = true,
+        RenderStepped = true,
+        -- GuiObject interaction signals (Motion.Press, sliders, TextBoxes)
+        MouseButton1Click = true,
+        MouseButton1Down = true,
+        MouseButton1Up = true,
+        MouseButton2Click = true,
+        MouseButton2Down = true,
+        MouseButton2Up = true,
+        SelectionGained = true,
+        SelectionLost = true,
+        FocusLost = true,
+        FocusEntered = true,
+        FocusExited = true,
+        MouseEnter = true,
+        MouseLeave = true,
+        DragBegin = true,
+        DragEnd = true,
 }
 
 local methods: { [string]: (any) -> any } = {}
+
+-- forward declaration: created in the services section below, but referenced
+-- by methods.InvokeServer (client-style calls inject the LocalPlayer)
+local PlayersService: any
 
 local function instanceNew(className: string, name: string?): any
         local self: any
@@ -596,6 +622,11 @@ local function instanceNew(className: string, name: string?): any
                         rawset(t, key, value)
                 end,
         })
+        -- layouts expose a default AbsoluteContentSize so UIComponents.FitCanvas
+        -- can read it (real API: UIGridStyleLayout.AbsoluteContentSize)
+        if className == "UIListLayout" or className == "UIGridLayout" then
+                self._props.AbsoluteContentSize = Vector2Api.new(0, 0)
+        end
         return self
 end
 
@@ -662,10 +693,28 @@ function methods.IsA(t: any, className: string): boolean
         if className == "BasePart" and own == "Part" then
                 return true
         end
-        if className == "GuiObject" and (own == "TextLabel" or own == "Frame" or own == "TextBox") then
+        if className == "GuiObject" and (own == "TextLabel" or own == "Frame" or own == "TextBox" or own == "TextButton" or own == "ScrollingFrame" or own == "ImageLabel") then
+                return true
+        end
+        if className == "ScreenGui" and own == "ScreenGui" then
                 return true
         end
         return false
+end
+
+function methods.GetPropertyChangedSignal(t: any, propertyName: string): any
+        local key = "PropertyChanged_" .. tostring(propertyName)
+        local sig = t._signals[key]
+        if not sig then
+                sig = Signal.new(key)
+                t._signals[key] = sig
+        end
+        return sig
+end
+
+-- client mouse shim (position only; UIController fallback ray uses X/Y)
+function methods.GetMouse(_t: any)
+        return { X = 640, Y = 360, Button1Down = Signal.new("Button1Down") }
 end
 
 function methods.Destroy(t: any)
@@ -750,8 +799,17 @@ function methods.InvokeServer(t: any, ...: any)
         if not handler then
                 error("harness InvokeServer: no OnServerInvoke on " .. tostring(rawget(t, "Name")))
         end
-        -- OnServerInvoke receives (player, ...) — never the instance
-        return handler(...)
+        local args = { ... }
+        -- real Roblox always prepends the calling player to the server handler.
+        -- Harness callers that already pass a Player explicitly (server-style
+        -- scenario) pass through unchanged; client-style calls (no leading
+        -- Player) get the LocalPlayer injected.
+        local first = args[1]
+        local isPlayer = type(first) == "table" and rawget(first, "ClassName") == "Player"
+        if not isPlayer then
+                table.insert(args, 1, PlayersService.LocalPlayer)
+        end
+        return handler(table.unpack(args))
 end
 
 Mock.Instance = { new = instanceNew }
@@ -765,7 +823,7 @@ Mock.lastClientPayloads = lastClientPayloads
 
 local playersList: { any } = {}
 
-local PlayersService = instanceNew("Players", "Players")
+PlayersService = instanceNew("Players", "Players")
 rawset(PlayersService, "PlayerAdded", Signal.new("PlayerAdded"))
 rawset(PlayersService, "PlayerRemoving", Signal.new("PlayerRemoving"))
 PlayersService._props.GetPlayers = function()
@@ -800,6 +858,13 @@ function Mock.addPlayer(userId: number, name: string): any
         player.UserId = userId
         player.Parent = PlayersService
         rawset(player, "CharacterAdded", Signal.new("CharacterAdded"))
+        -- client-side container (client controllers parent ScreenGuis here)
+        local playerGui = instanceNew("Folder", "PlayerGui")
+        playerGui.Parent = player
+        -- first player becomes the LocalPlayer for the client harness
+        if PlayersService.LocalPlayer == nil then
+                rawset(PlayersService, "LocalPlayer", player)
+        end
         table.insert(playersList, player)
         PlayersService.PlayerAdded:Fire(player)
         return player
@@ -959,7 +1024,6 @@ local servicesByClassName: { [string]: any } = {
         Lighting = Lighting,
         Workspace = workspaceInstance,
 }
-
 local gameInstance = instanceNew("DataModel", "game")
 gameInstance._props.GetService = function(_self: any, className: string)
         local service = servicesByClassName[className]
@@ -1001,5 +1065,49 @@ Mock.os = {
                 return realOs.date(...)
         end,
 }
+
+----------------------------------------------------------------------
+-- CLIENT EXTENSION: input/camera/audio services so the client harness can
+-- boot the REAL client controllers (UIController, CodexUI, QuestUI, Dock,
+-- Notifications, SoundController, TutorialController) inside the same mock.
+----------------------------------------------------------------------
+
+local UserInputService = instanceNew("UserInputService", "UserInputService")
+UserInputService.TouchEnabled = false
+UserInputService.MouseEnabled = true
+UserInputService.MouseDeltaSensitivity = 1
+
+local SoundService = instanceNew("SoundService", "SoundService")
+
+local ContextActionService = instanceNew("ContextActionService", "ContextActionService")
+ContextActionService._props.BindActionAtPriority = function(_self: any, _name: string, _fn: any, _button: boolean, _priority: number) end
+ContextActionService._props.SetTitle = function(_self: any, _name: string, _title: string) end
+ContextActionService._props.SetPosition = function(_self: any, _name: string, _pos: any) end
+ContextActionService._props.UnbindAction = function(_self: any, _name: string) end
+
+-- camera with a stable 1280x720 viewport; ViewportPointToRay aims -Z
+local ClientCamera = instanceNew("Camera", "Camera")
+ClientCamera.FieldOfView = 70
+ClientCamera._props.ViewportSize = Vector2Api.new(1280, 720)
+ClientCamera._props.ViewportPointToRay = function(_self: any, _x: number, _y: number)
+        return {
+                Origin = Vector3Api.new(0, 10, 0),
+                Direction = Vector3Api.new(0, 0, -1),
+        }
+end
+workspaceInstance._props.CurrentCamera = ClientCamera
+
+-- atmosphere default so UIController's zone fog lerp can read FogColor
+Lighting.FogColor = Color3Api.fromRGB(200, 228, 255)
+
+-- register the client services in the DataModel (game:GetService resolves here)
+servicesByClassName.UserInputService = UserInputService
+servicesByClassName.SoundService = SoundService
+servicesByClassName.ContextActionService = ContextActionService
+
+Mock.UserInputService = UserInputService
+Mock.SoundService = SoundService
+Mock.ContextActionService = ContextActionService
+Mock.ClientCamera = ClientCamera
 
 return Mock

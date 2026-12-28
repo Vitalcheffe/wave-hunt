@@ -32,10 +32,13 @@ local AIM_SENSITIVITY = 0.55
 local AIM_OFFSET = Vector3.new(2.2, 0.6, 0)
 local KICK_OUT_TIME = 0.05
 local KICK_BACK_TIME = 0.1
-local BASE_SENSITIVITY = 1
 
 local aiming = false
 local preAimFov = 70
+-- saved user state: restoring aim release must not clobber the player's own
+-- mouse sensitivity or a pre-existing CameraOffset
+local preAimSensitivity: number? = nil
+local preAimOffset: Vector3? = nil
 local fovTween: Tween? = nil
 local humanoidConn: RBXScriptConnection? = nil
 local started = false
@@ -92,17 +95,27 @@ function CameraController.SetAiming(on: boolean)
                         preAimFov = camera.FieldOfView
                 end
                 tweenFov(AIM_FOV, AIM_TWEAK_TIME)
+                preAimSensitivity = UserInputService.MouseDeltaSensitivity
                 UserInputService.MouseDeltaSensitivity = AIM_SENSITIVITY
                 local humanoid = currentHumanoid()
                 if humanoid then
+                        preAimOffset = humanoid.CameraOffset
                         humanoid.CameraOffset = AIM_OFFSET
                 end
         else
                 tweenFov(preAimFov, AIM_TWEAK_TIME)
-                UserInputService.MouseDeltaSensitivity = BASE_SENSITIVITY
+                if preAimSensitivity ~= nil then
+                        UserInputService.MouseDeltaSensitivity = preAimSensitivity
+                        preAimSensitivity = nil
+                end
                 local humanoid = currentHumanoid()
                 if humanoid then
-                        humanoid.CameraOffset = Vector3.zero
+                        if preAimOffset ~= nil then
+                                humanoid.CameraOffset = preAimOffset
+                                preAimOffset = nil
+                        else
+                                humanoid.CameraOffset = Vector3.zero
+                        end
                 end
         end
 end

@@ -39,18 +39,31 @@ ServerScriptService/Server/Main.server.lua        bootstrap, ordering
   Modules/QuestService.lua     daily quests, achievements, streak, tutorial (EventHub consumer)
   Modules/MonetizationService.lua gamepasses + ProcessReceipt + potions + free chest
   Modules/LeaderboardService.lua OrderedDataStore boards
-StarterPlayerScripts/Client/Main.client.lua       bootstrap
-  Modules/UIController.lua       HUD, weapon bar, wave pill, dice overlay, capture banner, shop/ranch panels, golden banner
-  Modules/QuestUI.lua            quests/achievements/streak/codes hub + badge
-  Modules/CodexUI.lua            bestiary codex panel (C key) + HUD button
+StarterPlayerScripts/Client/Main.client.lua       bootstrap (boot order: Notifications, Sound, Dock, UIController, feel, retention)
+  Modules/DesignTokens.lua      SINGLE source of visual truth (colors/type/space/radius/motion/layers/ReducedMotion)
+  Modules/Motion.lua            the ONLY TweenService gateway (tagged, interruption-safe) + counters/stagger/press/panels
+  Modules/UIComponents.lua      component factory: Panel/Button/Card/ProgressBar/Chip/Badge/TabBar/Scroller/Ticker
+  Modules/Responsive.lua        shared viewport-scale manager (one rule, one connection owner, safe release)
+  Modules/Dock.lua              top-right nav column (Shop/Ranch/Quests/Codex/Settings + badges + hotkey chips)
+  Modules/UIController.lua      HUD cluster, wave stack, vignette, weapon/rebirth bars, boot splash, shop/ranch/settings panels, confirm dialog, capture/alpha alerts
+  Modules/QuestUI.lua            quests/achievements/streak/codes hub + dock badge
+  Modules/CodexUI.lua            bestiary codex (C key, dock entry, zone filters, detail strip, milestone chips)
   Modules/InputController.lua    center-screen fire pipeline, mobile TIR button, cooldown gate
   Modules/CameraController.lua   ADS zoom (RMB + mobile), sensitivity, recoil kick
   Modules/CrosshairFX.lua        crosshair, target scan, hitmarkers, tracers, alpha HP tag
   Modules/DiceFXController.lua   3D world dice + LUCK billboard + confetti + screen flash
   Modules/TutorialController.lua tutorial step card + dots + chevron
-  Modules/Notifications.lua      stacked toasts
-  Modules/SoundController.lua    pooled cues, wave layers, zone ambience, master volume
+  Modules/Notifications.lua      capped toast stack (kinds, slide in/out, notifications layer)
+  Modules/SoundController.lua    pooled cues, wave layers, zone ambience, master volume (+getter)
 ```
+
+Client-side conventions (binding, same weight as the server rules):
+
+1. NO direct `TweenService` calls outside `Motion.lua`; durations/easings come from `DesignTokens.Motion`.
+2. NO inline colors/fonts/sizes; everything resolves through `DesignTokens` (legacy `Config.Theme` reads only via the token aliases).
+3. ScreenGuis declare `DisplayOrder` from `DesignTokens.Layer` and apply `Responsive.Apply(gui)`; never hand-roll viewport scaling.
+4. Panels open through one exclusive manager (UIController panels, QuestUI/CodexUI backdrops) — never two visible at once without a backdrop; ESC always closes.
+5. HUD entry points register in `Dock`, never float their own top-right buttons.
 
 ## Player data schema (DataManager)
 

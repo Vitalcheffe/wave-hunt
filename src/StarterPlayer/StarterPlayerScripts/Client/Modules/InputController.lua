@@ -128,17 +128,19 @@ local function centerRayParams(): RaycastParams
 end
 
 -- PC and mobile share this exact pipeline: ray from the screen center.
+-- Cooldown is stamped only AFTER the camera check so a nil-camera edge
+-- case never eats the player's next shot window.
 function InputController.Shoot()
+        local camera = workspace.CurrentCamera
+        if not camera then
+                return
+        end
         local now = os.clock()
         if now - lastShotAt < cooldownWindow() then
                 return
         end
         lastShotAt = now
 
-        local camera = workspace.CurrentCamera
-        if not camera then
-                return
-        end
         local viewport = camera.ViewportSize
         local ray = camera:ViewportPointToRay(viewport.X / 2, viewport.Y / 2)
         local result = workspace:Raycast(ray.Origin, ray.Direction * RAY_LENGTH, centerRayParams())

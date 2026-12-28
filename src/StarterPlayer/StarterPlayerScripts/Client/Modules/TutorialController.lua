@@ -41,6 +41,8 @@ local pulseTween: Tween? = nil
 local popTween: Tween? = nil
 local chevronTween: Tween? = nil
 
+local Responsive = require(script.Parent:WaitForChild("Responsive"))
+
 --------------------------------------------------------------------
 -- Build (100% procedural, charcoal + gold, under the crosshair layer)
 --------------------------------------------------------------------
@@ -53,6 +55,8 @@ local function buildGui()
                 DisplayOrder = -1, -- stays under the HUD / crosshair layer (default 0)
                 Parent = player:WaitForChild("PlayerGui"),
         })
+        -- shared responsive scale (cardScale below stays reserved for the pop)
+        Responsive.Apply(gui :: ScreenGui)
 
         card = Util.Make("Frame", {
                 Name = "Card",

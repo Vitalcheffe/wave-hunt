@@ -379,6 +379,11 @@ function SoundController.SetMasterVolume(value: number)
         end
 end
 
+-- current master volume (0..1); consumed by the Options slider
+function SoundController.GetMasterVolume(): number
+        return masterVolume
+end
+
 -- toggle the zone ambience bed (on by default)
 function SoundController.SetAmbience(enabled: boolean)
         if type(enabled) ~= "boolean" then

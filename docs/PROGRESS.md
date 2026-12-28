@@ -1,7 +1,7 @@
 # WAVE HUNT — PROGRESS (tracker de session)
 
 But : tout nouveau contexte (nouvelle session) reprend le travail en < 2 minutes.
-Dernière mise à jour : 2026-12-28 (session 2 — couches de profondeur v1.1).
+Dernière mise à jour : 2026-12-28 (session 3 — VAGUE FRONTEND : refonte UI/UX complète).
 
 ## État du repo
 - GitHub : `Vitalcheffe/wave-hunt` (public), branche `main`, tous les commits **signés GPG** et Verified.
@@ -17,6 +17,78 @@ Dernière mise à jour : 2026-12-28 (session 2 — couches de profondeur v1.1).
 - `luau-lsp analyze` (defs Roblox officielles + sourcemap Rojo) → **api-critical = 0** (gate `tools/typecheck_gate.py`).
 - **Harness headless** (`tools/harness/scenario.luau`, 39 assertions) → **39/39 PASS** : le VRAI Main.server.lua tourne dans un Roblox simulé (scheduler task.*, Heartbeat, DataStores mémoire) avec 2 joueurs simulés : spawn, tir, dés, catch, vol, livraison, revenus, upgrades, vague complète, quêtes, tutoriel, rebirth, sauvegarde, reçus.
 - SelfTest boot : 10 invariants Config (appelé par Main.server.lua).
+
+## Session 2026-12-28 (3) — VAGUE FRONTEND : refonte UI/UX complète
+
+Refonte intégrale de la couche joueur (zéro gameplay serveur modifié — contrats remote inchangés) :
+
+1. **Système de design** (`DesignTokens.lua`) : source unique pour couleurs (surfaces verre-charbon
+   5 niveaux, accents laiton, raretés, identités Vague/Alpha/Heure d'Or), typo Gotham 6 rôles avec
+   caps UITextSizeConstraint, échelle d'espacement/rayons/traits, durées+motions tokenisées
+   (Instant→Hero), métriques de composants, états d'interaction, **couches DisplayOrder 0-5**
+   (world-FX < HUD < panneaux < notifications < alertes < boot), switch `ReducedMotion`.
+2. **Moteur d'animation** (`Motion.lua`) : SEULE porte vers TweenService — preset nommés, annulation
+   par tag (interruption-safe, registre weak), compteur animé, fills, stagger de listes,
+   press-feedback universel, pulse, shake, cycles, EnterPanel/ExitPanel canoniques.
+3. **Fabrique de composants** (`UIComponents.lua`) : Panel (shell + header + rule + close), Button
+   5 variantes avec états (idle/disabled + press veil), Card avec rail d'accent, ProgressBar,
+   Badge, Chip, EmptyState, TabBar à indicateur glissant, Scroller + FitCanvas (via
+   UIListLayout.AbsoluteContentSize), Ticker, ApplyFont.
+4. **Responsive unifié** (`Responsive.lua`) : règle viewport unique (clamp 1280px, garde hauteur
+   paysage-phone 0.72), appliquée par TOUTES les ScreenGui via le même gestionnaire — corrige les
+   3 fuites de connexions ViewportSize par changement de caméra.
+5. **Dock** (`Dock.lua`) : colonne de navigation unique en haut à droite (BOUTIQUE/RANCH/QUETES/
+   CODEX/OPTIONS), hints clavier, badges animés (réclamables), tint ouvert/fermé — remplace les
+   boutons flottants par module et **corrige le chevauchement 6px quêtes/codex**.
+6. **HUD reconstruit** (`UIController.lua`, 3 ScreenGui HUD/Panels/Alerts) : cluster statut
+   (cash Ticker animé, revenus, barre portée, zone suivante), pile vague (pill idle/warning/sweep
+   avec escalation 3-2-1 + shake + tick sonore, pill Heure d'Or avec compte à rebours, barre de vie
+   ALPHA avec fill animé), vignette de danger 4 bords (engagée pendant le sweep), barre d'armes
+   3 états (verrouillé/acheté/en main), barre rebirth, bannière TRANSPORTE avec pulse,
+   **splash de boot** (wordmark + points, dismiss au premier stats, failsafe 15 s).
+7. **Panneaux** : BOUTIQUE (6 onglets, cartes avec états achetables/non, stagger UIScale-pop,
+   erreurs d'achat traduites par code serveur, barre codes hebdo), MON RANCH (cartes rarity-rail,
+   EQUIP BEST, TOUT VENDRE **avec dialogue de confirmation**), OPTIONS (slider volume →
+   SoundGroup, toggle ambiance, toggle animations réduites) — backdrop + open/close exclusifs
+   par Motion, ESC ferme.
+8. **Alertes** : carte de capture (rail + chip rareté colorés, compteur de valeur animé, shake
+   Legendaire), carte héro ALPHA (spawn + victoire + couleur d'identité), dialogue confirmation.
+9. **Codex** (`CodexUI.lua`) : barre de progression espèces animée + chip variantes, jalons en
+   chips verrouillé/déverrouillé, **filtres par zone**, cartes rarity-color + silhouettes ???,
+   points tailles/matières, bandeau de détail (rareté/zone/valeur de base/variantes), stagger
+   d'entrée, backdrop + dock.
+10. **Quêtes** (`QuestUI.lua`) : restylées sur le système (Cards + ProgressBar + claimButton
+    3 états), badge dock = réclamables, backdrop + Motion open/close + ESC.
+11. **Notifications** (`Notifications.lua`) : file plafonnée (4 visibles, recycle la plus vieille),
+    6 types (icône + couleur), slide in/out, DisplayOrder notifications, IgnoreGuiInset.
+12. **Son** : `SoundController.GetMasterVolume` ajouté (lecture du slider) ; pitch/volume
+    distincts par interaction (ouvre/achète/deny/récompense/big luck).
+13. **Correctifs de bugs trouvés pendant la refonte** : `SelectionLeave` → `SelectionLost` (API
+    inexistante — attrapé par le type gate), `ScrollingFrame.AbsoluteContentSize` supprimé de
+    l'API → `UIListLayout.AbsoluteContentSize` (FitCanvas), CameraController **clobber** de la
+    sensibilité souris/offset caméra du joueur au relâchement de la visée (sauvegarde/restaure
+    désormais), InputController cooldown consommé sur caméra nil (ordre inversé), fuite des
+    listeners viewport (3 modules → Responsive), notifications sans cap.
+14. **Nouveau harnais client headless** (`tools/harness/client_scenario.luau` + mock étendu :
+    UserInputService/SoundService/ContextActionService/caméra/signes GUI/InvokeServer
+    client-style qui injecte le LocalPlayer) : **64 assertions** — boot serveur réel + boot
+    des VRAIS contrôleurs client, chaque remote UI (stats, vague, capture, Heure d'Or, Alpha,
+    quêtes, bestiaire), touches F/R/O/Q/C/Escape à travers le pipeline InputBegan, 9 ScreenGui,
+    structure HUD complète, cartes/badges/panneaux, zéro erreur d'exécution.
+
+## Validation (session 3 — refonte frontend)
+- check_project → 40 fichiers clean. luau-compile → 40/40, 0 échec. rojo build OK. Type gate **api-critical = 0**.
+- Harness serveur : **68/68 PASS** (inchangé — zéro régression gameplay).
+- Harness client (nouveau) : **64/64 PASS** — zéro erreur d'exécution.
+- CI : étape « Headless client UI harness » ajoutée.
+
+### Limites explicites de vérification (honnêteté QA)
+- **Vérifié** : syntaxe (compilateur Luau), API Roblox réelle (defs officielles + sourcemap),
+  construction UI complète + gestion des événements + transitions d'état (harnais headless,
+  serveur réel en réponse), place Rojo compilable.
+- **NON vérifié** : rendu pixel, positions finales à l'écran, aspects esthétiques, performance GPU
+  réelle, interactions tactiles physiques — nécessitent **Roblox Studio** (ouvrir
+  `dist/wave-hunt.rbxlx`, F9). Le harnais simule la logique, pas le raster.
 
 ## Session 2026-12-28 (2) — LES QUATRE COUCHES DE PROFONDEUR v1.1
 
