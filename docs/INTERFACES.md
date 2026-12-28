@@ -28,6 +28,9 @@ ServerScriptService/Server/Main.server.lua        bootstrap, ordering
   Modules/SpeciesService.lua   wild spawning, wandering, CreatureRecipes delegate, ApplyMaterial
   Modules/CreatureRecipes.lua  24 signature creature recipes + archetype builders
   Modules/WeaponService.lua    fire validation (distance/zone/LOS), dice rolls, luck math
+  Modules/AlphaService.lua     zone bosses: multi-HP spawns, flee AI, floors, announcements
+  Modules/BestiaryService.lua  codex: (species x size x material) discovery + milestones
+  Modules/EventService.lua     Golden Hour server-wide surges (luck + income mults)
   Modules/CaptureService.lua   hit -> catch -> carry -> deliver / drop / grab
   Modules/RanchService.lua     slots, income loop, auras, sell, equip best
   Modules/TrainingService.lua  training dummy, range gain, zone gates
@@ -37,11 +40,12 @@ ServerScriptService/Server/Main.server.lua        bootstrap, ordering
   Modules/MonetizationService.lua gamepasses + ProcessReceipt + potions + free chest
   Modules/LeaderboardService.lua OrderedDataStore boards
 StarterPlayerScripts/Client/Main.client.lua       bootstrap
-  Modules/UIController.lua       HUD, weapon bar, wave pill, dice overlay, capture banner, shop/ranch panels
+  Modules/UIController.lua       HUD, weapon bar, wave pill, dice overlay, capture banner, shop/ranch panels, golden banner
   Modules/QuestUI.lua            quests/achievements/streak/codes hub + badge
+  Modules/CodexUI.lua            bestiary codex panel (C key) + HUD button
   Modules/InputController.lua    center-screen fire pipeline, mobile TIR button, cooldown gate
   Modules/CameraController.lua   ADS zoom (RMB + mobile), sensitivity, recoil kick
-  Modules/CrosshairFX.lua        crosshair, target scan, hitmarkers, tracers, impact puffs
+  Modules/CrosshairFX.lua        crosshair, target scan, hitmarkers, tracers, alpha HP tag
   Modules/DiceFXController.lua   3D world dice + LUCK billboard + confetti + screen flash
   Modules/TutorialController.lua tutorial step card + dots + chevron
   Modules/Notifications.lua      stacked toasts
@@ -65,6 +69,11 @@ Profile = {
   },
   LuckPotionUntil = number,   -- os.clock() timestamp, 0 = none
   FreeChestAt = number,       -- next free chest availability
+  Bestiary = {                 -- codex discoveries (persisted)
+    [speciesId] = { Sizes = { [sizeIdx] = true }, Materials = { [materialIdx] = true }, Count = n },
+  },
+  BestiaryMilestones = { ["s6"|"v25"|...] = true },  -- granted milestone keys
+  LastSeenAt = number,        -- os.time() at last save (offline income basis)
 }
 -- leaderstats: IntValue "Cash" (mirror of DataManager cash), IntValue "Range"
 ```
@@ -83,15 +92,18 @@ DataStore name: `WaveHunt_v1`, key `Player_<UserId>`. Autosave 60s, BindToClose 
 | RF_Rebirth | RF | client | `nil` -> `{Ok, Err?}` |
 | RF_ClaimCode | RF | client | `code: string` -> `{Ok, Kind?}` ; Err `FORMAT`/`UNKNOWN`/`ALREADY` ; one use per code per player (`profile.CodesUsed`, persisted) |
 | RF_ClaimReward | RF | client | `kind: "Quest" \| "Achievement" \| "Daily"`, `id: string?` -> `{Ok, Err?, Reward?}`. Quest/Achievement ids must be complete && unclaimed. "Daily" = streak claim, once per UTC day |
-| RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery", TargetId, Distance}` (Distance is advisory only — server recomputes) |
-| RE_ShotResult | RE | server -> client | `{Ok = boolean, Reason? = "RANGE"\|"ZONE"\|"BEHIND"\|"BLOCKED"\|"GONE", TargetId?}` — hitmarkers + deny cues |
+| RE_Fire | RE | client -> server | `{TargetKind = "Animal" \| "Dummy" \| "Mystery" \| "Alpha", TargetId, Distance}` (Distance is advisory only — server recomputes; Alpha = chip damage until the boss HP reaches 0) |
+| RE_ShotResult | RE | server -> client | `{Ok = boolean, Reason? = "RANGE"\|"ZONE"\|"BEHIND"\|"BLOCKED"\|"GONE", TargetId?, Alpha? = {HP, Max, Species}}` — hitmarkers + deny cues; the Alpha table rides every boss chip (gold hitmarker + HP readout) |
 | RE_StatsUpdated | RE | server -> client | same shape as RF_GetStats (throttled 0.25s) — includes `CurrentWeapon` (client cooldown gate) |
 | RE_WaveUpdate | RE | server -> client | `{Phase = "Idle" \| "Warning" \| "Sweep", Type, Countdown, MaxZone, Front, Speed}` — numbers/strings only; NO Color (client derives it from `Config.Wave.Types[Type].Color`) |
-| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Pos = Vector3, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner + 3D dice at Pos) |
+| RE_CaptureResult | RE | server -> client | `{Luck, Dice = {n,...}, Pos = Vector3, Alpha = boolean?, Species = {Id, Name, Rarity, Zone, Value}, Rarity (top-level), SizeIdx, SizeName, MaterialIdx, MaterialName, Value, OneIn, Weapon}` (dice overlay + capture banner + 3D dice at Pos; Alpha = true on a boss kill) |
 | RE_RanchUpdated | RE | server -> client | `{Event = "Claimed" \| "Purchased" \| "AnimalIn" \| "AnimalOut" \| "Rebirth"}` |
 | RE_QuestUpdated | RE | server -> client | `{Date, Quests = { {Id, Desc, Goal, Progress, Complete, Claimed, Reward} }, Achievements = { {Id, Name, Goal, Progress, Complete, Claimed, Reward} }, Streak = {Count, ClaimedToday, NextReward}}` |
 | RE_TutorialStep | RE | server -> client | `{Index (0..#Steps), StepId, Title, Desc, Done = boolean}` — sent on join (if not Done) and on every advance |
 | RE_Notify | RE | server -> client | `{Text, Kind = "info" \| "success" \| "error"}` |
+| RF_GetBestiary | RF | client | `nil` -> `{Species = { {Id, Sizes = {n}, Materials = {n}, Count} }, SpeciesCount, VariantCount, Milestones = {key = true}}` (codex panel data; JSON-safe) |
+| RE_BestiaryUpdated | RE | server -> client | same shape as RF_GetBestiary, pushed on new discoveries (throttled 1.5s/player) |
+| RE_EventBanner | RE | server -> all clients | `{Kind = "GoldenHour", Phase = "Start"\|"End", Duration?, LuckMult?, IncomeMult?}` or `{Kind = "AlphaSpawn", Zone, ZoneName, Species}` or `{Kind = "AlphaDown", By, Species, Zone}` — server-wide event banners/toasts |
 
 Throttling (RemoteService): fire 0.30s/player, stats push 0.25s/player, RF_Rebirth 1s.
 
@@ -102,14 +114,18 @@ Throttling (RemoteService): fire 0.30s/player, stats push 0.25s/player, RF_Rebir
 local die = Config.Dice.Faces[Util.WeightedPick(Config.Dice.Weights)]
 local luck = 1
 for each die: luck *= die
--- pass + potion multipliers:
+-- pass + potion + golden hour multipliers:
 luck *= (hasLuckyCharm and 1.5 or 1)
 luck *= (potion active and 2 or 1)
+luck *= EventService.LuckMult()   -- 2 during Golden Hour, 1 otherwise
 -- factors, each rolled INDEPENDENTLY with:
 chance_i = 1 - (1 - baseChance) ^ luck   -- Util.LuckChance
 -- roll order: rarity-tier of the species is FIXED by the target hit;
 -- only Size and Material are rolled, then:
 caughtValue = species.Value * sizeMult * materialMult
+-- alpha floors: sizeIdx = max(sizeIdx, Alphas.SizeFloor),
+--                materialIdx = max(materialIdx, Alphas.MaterialFloor),
+--                caughtValue *= Alphas.ValueMult
 -- RE_CaptureResult carries: dice faces, luck, size idx, material idx, value, "1 in X"
 ```
 
@@ -147,6 +163,7 @@ aura = sum over animals with Aura > 0: aura  -- additive per config, only distin
 income = base * (1 + aura) * (1.06 ^ (BaseLevel - 1))
          * 2 ^ Rebirths * (VIP and 1.5 or 1) * (DoubleCash and 2 or 1)
 income * (chestActive and 2 or 1)
+income * EventService.IncomeMult()   -- Golden Hour x1.5 during the surge, 1 otherwise
 -- paid only while player in server; leaderstats Cash updated via DataManager.
 ```
 
@@ -170,15 +187,17 @@ Gate pads at each zone entrance: locked while `Range < Zones[z].RangeRequired`; 
 
 ```lua
 Services.DataManager.AddStat(player, key, delta)
--- additive keys : Shots, Kills, Grabs, Steals, Delivers, DummyHits, WaveSurvived, Rebirths
+-- additive keys : Shots, Kills, Grabs, Steals, Delivers, DummyHits, WaveSurvived, Rebirths, AlphaKills
 -- max-type keys : BestLuck (delta = the luck), RangeReached (delta = current range),
---                  SpeciesSeen (delta = distinct species delivered, via MarkSpeciesSeen)
+--                  SpeciesSeen (delta = distinct species delivered, via MarkSpeciesSeen),
+--                  VariantsSeen (delta = codex variant count, via BestiaryService)
 -- every accepted mutation fires EventHub "stat" {Key, Value, Delta}
 -- ranch claims fire EventHub "ranch" {Event = "Claimed"} (manual claim AND auto-reclaim)
 ```
 
 Producers: WeaponService (Shots/Kills/BestLuck), CaptureService (Grabs/Steals/Delivers/MarkSpeciesSeen),
-TrainingService (DummyHits), WaveService (WaveSurvived on refuge pass), RebirthService (Rebirths).
+TrainingService (DummyHits), WaveService (WaveSurvived on refuge pass), RebirthService (Rebirths),
+AlphaService (AlphaKills), BestiaryService (VariantsSeen).
 Consumers: QuestService (daily quests, achievements, streak, tutorial). Nothing else may mutate `profile.Stats` directly.
 
 ## QuestService — quests, achievements, streak, tutorial
@@ -217,9 +236,39 @@ Consumers: QuestService (daily quests, achievements, streak, tutorial). Nothing 
 
 OrderedDataStores `WaveHuntCash_v1`, `WaveHuntRange_v1`. Update every 60s + on leave. Boards rendered at plaza: TOP CASH / TOP RANGE, 10 rows, gold-trim stone monoliths.
 
+## AlphaService — zone bosses (the multiplayer chase)
+
+- Spawn: the SpeciesService spawn loop tries `AlphaService.MaybeSpawn(zone)` first (before a normal spawn): rolls `Alphas.SpawnChance` per attempt per zone with a free boss slot (`MaxAlivePerZone`). Boss = a zone species weighted by rarity (Legendaire 6 > Epique 3 > Rare 2 > Commun 1), built at `1.35x` scale with a crimson rim Highlight + a live HP billboard (AlwaysOnTop).
+- Bosses live in the SAME animals registry (one motion loop, one wave sweep): `SpeciesService.Register(animal)` + `NextId()`, walk speed `WildWalkSpeed * HitSpeedMult` via the `animal.WalkSpeed` override.
+- Combat: `WeaponService.onFire` -> `AlphaService.OnShot(player, animal)` returns "hit" (HP -= 1, HP bar update, flee target `FleeDepth` deeper into the zone, RE_ShotResult carries `{Alpha = {HP, Max, Species}}`) / "down" (capture pipeline resolves with floors: SizeIdx >= `SizeFloor`, MaterialIdx >= `MaterialFloor`, Value *= `ValueMult`; AlphaKills +1; RE_EventBanner AlphaDown with the shooter name) / nil (expired: shot rejected GONE).
+- Lifetime: an un-downed boss despawns after `Alphas.Lifetime` (it escaped). Wave sweeps despawn bosses like any animal (the wave eats the boss).
+- Announcements: RE_EventBanner `AlphaSpawn` (zone + species) broadcast to all.
+
+## BestiaryService — the codex
+
+- Every kill (normal, mystery, alpha) marks `(species, sizeIdx, materialIdx)` via `BestiaryService.OnCapture` — called from WeaponService right after SpawnCatch. New marks push RE_BestiaryUpdated (throttled 1.5s) and update the max-type stat `VariantsSeen`.
+- "Variants" = size marks beyond the first + material marks beyond the first, per species (base combo does not count; the collection is the exotic extras).
+- Milestones (`Config.Bestiary.Milestones`, keyed `s<Species>` / `v<Variants>`) auto-grant via `QuestService.GrantReward` + RE_Notify when crossed; granted keys persist in `profile.BestiaryMilestones`.
+- Persistence: serialized as `{ speciesId, {sizeIdxs}, {materialIdxs}, count }` rows in the DataStore save.
+
+## EventService — Golden Hour surges
+
+- Loop: `FirstDelay` after boot, then every random `[MinInterval, MaxInterval]`: surge for `Duration`. Never starts while a wave is Warning/Sweep (re-checks every 4s, max 60s defer).
+- During the surge: `EventService.LuckMult()` (= `GoldenHour.LuckMult`, applied pre-cap in ComputeLuck) and `EventService.IncomeMult()` (= `GoldenHour.IncomeMult`, applied in RanchService.ComputeIncome). Server-side `Lighting.Ambient` lerps warm-gold for the duration.
+- Broadcasts RE_EventBanner `{Kind = "GoldenHour", Phase}` to all clients (golden banner + countdown client-side).
+
+## Offline income (RanchService.GrantOfflineIncome)
+
+- On rejoin (Main's auto-reclaim task, before the ranch is re-attributed): `away = os.time() - profile.LastSeenAt` (saved on every save). Grants `ComputeIncome() * OfflineIncome.Rate * min(away, capSeconds)` when `away >= MinAway`.
+- `capSeconds = 3600 * min(BaseCapHours + Rebirths * CapPerRebirthHours, MaxCapHours)` — long-term players bank more.
+- RE_Notify success + cash via DataManager. First-time players (LastSeenAt = 0) get nothing.
+
 ## Client contract
 
 - HUD: Cash (top-right, big), Income/s, Range bar with next-zone marker, Wave countdown pill (turns amber during Warning, shakes during Sweep), weapon bar 1-8 (owned = lit, locked = dark + price), carried banner when carrying.
+- Golden Hour banner: gold pill below the wave pill on RE_EventBanner (GoldenHour/Start) with a 1 Hz countdown, hidden on End. Alpha spawn/kill toasts ride the normal toast stack.
+- Alpha combat feedback: gold hitmarker + `ALPHA x/8` HP readout under the crosshair on every boss chip (RE_ShotResult .Alpha).
+- Codex panel (toggle key `C`, HUD button "CODEX" under the quests button): 24 species cards (name in rarity color, zone chip, 5 size dots + 5 material dots = caught combos, catch count), "???" silhouettes for undiscovered, header completion counts + milestone chips. Data from RF_GetBestiary / RE_BestiaryUpdated.
 - Dice overlay: on RE_CaptureResult, 3D-feel dice spin above center for ~1.2s, then `LUCK x{N}` bursts; then capture banner: species name, size, material, value, "1 in X".
 - Shop panel (toggle key `F`): Weapons / Enclos / Tapis / Base / Entrainement tabs, all prices from Config, tributes shown with their animal cost.
 - Ranch panel: animal list with value + income + sell buttons, EQUIP BEST.

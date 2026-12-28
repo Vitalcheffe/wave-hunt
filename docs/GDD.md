@@ -91,6 +91,22 @@ refuges balisés tous les 100 studs.
    ramassable par tous pendant 15 s (`DropGrabWindow`) avant de disparaître. Le risque social est un levier de
    rétention, pas un bug.
 
+## Les quatre couches de profondeur (v1.1 — implémentées)
+
+1. **Les Alphas.** Un boss par zone au maximum, 0,8 % par tentative de spawn : variante gonflée (×1,35) d'une
+   espèce de la zone (pondérée vers le Legendaire), anneau cramoisi, barre de vie au-dessus. **8 tirs** pour
+   l'abattre ; chaque tir le fait fuir 90 studs plus profond dans sa zone — la chasse est un mini-jeu de
+   poursuite. Récompense garantie : taille ≥ Grande, matériau ≥ Or, valeur ×3. Annonces de spawn et de mise à
+   mort au serveur entier : la poursuite est un événement social.
+2. **Le Codex.** Chaque tir marque sa combinaison (espèce × taille × matériau) dans le recueil de collection
+   (touche `C`). Jalons auto-accordés à 6/12/18/24 espèces et 25/60/120 variantes. Les « ??? » non découverts
+   rendent la collection visible et désirable.
+3. **L'Heure d'Or.** Toutes les 15–25 min, 90 s de chance ×2 (avant le cap) et de revenus ×1,5 pour tout le
+   serveur, bannière dorée et lumière ambrée. Ne démarre jamais pendant une vague (on survit d'abord, on
+   chasse ensuite). Le pic est **communautaire** : tout le serveur chasse en même temps.
+4. **La production hors-ligne.** Le ranch produit à mi-taux pendant l'absence, plafonné (2 h de base,
+   +30 min par renaissance, max 8 h). Rejoindre le jeu après une nuit doit toujours se sentir bien.
+
 ## Zones et bestiaire
 
 | Zone | Portée requise | Espèces (valeur de base) |
@@ -143,9 +159,10 @@ chance (10 min de ×2 LUCK) comme achat d'impulsion sur un jackpot raté (voir `
 
 | Version | Contenu |
 | --- | --- |
-| v1.1 — Le chasseur de primes | Un PNJ quêteur sur la place (comme dans le jeu de référence) : quêtes de chasse quotidiennes (« abats 5 Lapin Sprint », « livre un Legendaire »), récompenses en cash et caisses mystère ; s'appuie sur le roster existant, aucune espèce nouvelle |
-| v1.2 — Auras et saisons | Familiers d'aura qui accompagnent le joueur (extension additive du système d'aura existant Epique +10 % / Legendaire +25 %) ; variantes saisonnières des palettes des 6 zones sans toucher aux valeurs |
-| v2.0 — Chasse sociale | Extensions du vol de prises : primes affichées sur les porteurs, chasses communautaires à objectif partagé, événements Mega à récompense majorée |
+| v1.1 — Couches de profondeur | **LIVRÉ** : Alphas (boss de zone à 8 tirs), Codex de collection (24 espèces × tailles × matériaux + jalons), Heure d'Or serveur (chance ×2 / revenus ×1,5, 90 s toutes les 15–25 min), production hors-ligne plafonnée. |
+| v1.2 — Le chasseur de primes | Un PNJ quêteur sur la place (comme dans le jeu de référence) : quêtes de chasse quotidiennes (« abats 5 Lapin Sprint », « livre un Legendaire »), récompenses en cash et caisses mystère ; s'appuie sur le roster existant, aucune espèce nouvelle |
+| v1.3 — Auras et saisons | Familiers d'aura qui accompagnent le joueur (extension additive du système d'aura existant Epique +10 % / Legendaire +25 %) ; variantes saisonnières des palettes des 6 zones sans toucher aux valeurs |
+| v2.0 — Chasse sociale | Extensions du vol de prises : primes affichées sur les porteurs, chasses communautaires à objectif partagé (l'Heure d'Or et les annonces d'Alpha en posent déjà les bases), événements Mega à récompense majorée |
 
 ## Anti-triche
 

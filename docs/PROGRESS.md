@@ -1,7 +1,7 @@
 # WAVE HUNT — PROGRESS (tracker de session)
 
 But : tout nouveau contexte (nouvelle session) reprend le travail en < 2 minutes.
-Dernière mise à jour : 2026-12-28.
+Dernière mise à jour : 2026-12-28 (session 2 — couches de profondeur v1.1).
 
 ## État du repo
 - GitHub : `Vitalcheffe/wave-hunt` (public), branche `main`, tous les commits **signés GPG** et Verified.
@@ -18,6 +18,40 @@ Dernière mise à jour : 2026-12-28.
 - **Harness headless** (`tools/harness/scenario.luau`, 39 assertions) → **39/39 PASS** : le VRAI Main.server.lua tourne dans un Roblox simulé (scheduler task.*, Heartbeat, DataStores mémoire) avec 2 joueurs simulés : spawn, tir, dés, catch, vol, livraison, revenus, upgrades, vague complète, quêtes, tutoriel, rebirth, sauvegarde, reçus.
 - SelfTest boot : 10 invariants Config (appelé par Main.server.lua).
 
+## Session 2026-12-28 (2) — LES QUATRE COUCHES DE PROFONDEUR v1.1
+
+Quatre nouveaux SYSTÈMES de gameplay fonctionnels (pas décoratifs), tous vérifiés bout en bout :
+
+1. **AlphaService — boss de zone.** Spawn 0,8 %/tentative (max 1/zone, vie 90 s), espèce pondérée vers le
+   Legendaire, ×1,35 d'échelle, rim cramoisi (Highlight), barre de vie billboard AlwaysOnTop. **8 tirs** pour
+   l'abattre ; chaque tir le fait fuir 90 studs plus profond. Planchers garantis : taille ≥ Grande, matériau
+   ≥ Or, valeur ×3 (multiple garanti ×48 de la base). Annonces serveur (spawn + mise à mort avec le nom du
+   tireur). Stat `AlphaKills` + quête quotidienne + 2 succès. Intégré au registre animals (une seule boucle
+   de mouvement, sweep de vague partagé) via `SpeciesService.Register/NextId` + override `animal.WalkSpeed`.
+2. **BestiaryService — le Codex.** Chaque tir marque (espèce × taille × matériau) ; variantes = marques
+   au-delà de la première par espèce. Jalons 6/12/18/24 espèces et 25/60/120 variantes auto-accordés via
+   `QuestService.GrantReward`. RF_GetBestiary + RE_BestiaryUpdated (throttle 1,5 s). Persistance compacte
+   `{ sid, {tailles}, {materiaux}, count }`. Client : `CodexUI.lua` (touche C, bouton HUD, 24 cartes, points
+   de taille/matière, "???" non découverts, UIScale mobile).
+3. **EventService — Heure d'Or.** Toutes les 15–25 min (première à 4 min), 90 s : luck ×2 (avant cap, dans
+   ComputeLuck) + revenus ×1,5 (ComputeIncome). Ne démarre JAMAIS pendant une vague (re-check 4 s). Lumière
+   ambiante dorée serveur. RE_EventBanner → bannière dorée client avec compte à rebours.
+4. **Production hors-ligne.** `LastSeenAt` persisté à chaque save ; au rejoin (avant l'attribution du
+   ranch) : `income × 0,5 × min(absence, 2h + 0,5h/rebirth, max 8h)` via `RanchService.GrantOfflineIncome`.
+
+Aussi : 3 remotes nouveaux, 5 invariants SelfTest (15 total), DataManager (Bestiary/Milestones/LastSeenAt/
+AlphaKills/VariantsSeen), docs INTERFACES/GDD/BALANCE à jour.
+
+**Bug d'environnement trouvé et corrigé pendant le développement** : le harnais mock n'exposait pas
+`UDim` aux modules (jamais utilisé côté serveur avant l'AlphaService) → wrapper `build_harness.py` +
+appel `scenario.luau` étendus (paramètre `UDim` ajouté avant `UDim2`).
+
+## Validation (refaite pour la v1.1)
+- check_project → 35 fichiers, 0 warn. luau-compile → 0 échec. rojo build OK. Type gate api-critical = 0.
+- **Harness : 68/68 PASS** (39 avant) — scenarios 12-15 ajoutés : combat Alpha complet (spawn → 7 chips →
+  kill → planchers → annonces → codex), Heure d'Or (inactif → actif → multiplicateurs → fin), revenu
+  hors-ligne (save falsifié 2 h + rejoin → montant exact), snapshot RF_GetBestiary. Zéro erreur d'exécution.
+
 ## Session 2026-12-28 — QA profonde (bugs trouvés et corrigés)
 - **4 bugs critiques d'API Roblox** (auraient cassé le jeu en Studio, détectés par le type gate) :
   1. `RaycastParams.Exclude` est READ-ONLY (UIController, InputController, CrosshairFX) → tout raycast client plantait → remplacé par `FilterDescendantsInstances`.
@@ -33,6 +67,10 @@ Dernière mise à jour : 2026-12-28.
 ## Systèmes implémentés (serveur)
 - Map 6 zones + 8 ranchs + refuges + props storytelling + ambience particules + panneaux plaza.
 - Espèces : 24 recettes signatures (CreatureRecipes), anim membres 8 Hz, matériaux Argent/Or/Rubis/Prisme, auras dorées, caisses Mystère.
+- **Alphas** : boss de zone 8 tirs, fuite, planchers, annonces serveur (v1.1).
+- **Codex** : marquage (espèce × taille × matériau) + jalons + RF_GetBestiary (v1.1).
+- **Heure d'Or** : surge serveur luck ×2 / revenus ×1,5 toutes les 15-25 min (v1.1).
+- **Hors-ligne** : revenu de ranch à mi-taux plafonné au rejoin (v1.1).
 - Vagues : Idle→Warning(10s, klaxon)→Sweep (mur 4 couches, embruns, débris, roar spatial, nappes de mousse), knockback + lâcher de prise (vol de tag 15 s), refuges sûrs + surf bonus.
 - Tir : raycast serveur + distance + zone + LOS, RE_ShotResult (RANGE/ZONE/BEHIND/BLOCKED/GONE), dés ×luck, facteurs taille/matériau, cap luck 100.
 - Ranch : slots/fence tributes, income 1 s, auras, sell/equip-best, tapis x10 niveaux (tributes 4/7/10), base levels.
@@ -44,6 +82,9 @@ Dernière mise à jour : 2026-12-28.
 
 ## Systèmes implémentés (client)
 - HUD complet + panneau QUÊTES (Q + badge réclamables) + shop/ranch + codes + settings de scale mobile.
+- **Codex (C)** : panneau collection 24 cartes + points taille/matière + jalons (CodexUI, v1.1).
+- **Heure d'Or** : bannière dorée avec compte à rebours + toasts Alpha spawn/down (v1.1).
+- **Combat Alpha** : hitmarker or + lecture "ALPHA x/8" sous le réticule (CrosshairFX, v1.1).
 - Tir : raycast centre écran, bouton mobile TIR (ContextActionService BindActionAtPriority), cooldown par arme (CurrentWeapon dans RE_StatsUpdated).
 - Caméra : ADS RMB/mobile, FOV 70→40, sensibilité, kick de recul.
 - CrosshairFX : scan cible 7 Hz, hitmarkers, tags TROP LOIN/ZONE, tracers + puffs.

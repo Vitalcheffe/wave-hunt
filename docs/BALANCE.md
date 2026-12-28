@@ -439,6 +439,43 @@ Le tribut Legendaire (tapis niveau 10 : 1,6B $ + 1 Legendaire ; base niveau 5 :
 
 ---
 
+## 7. Les couches de profondeur v1.1 (Alphas, Codex, Heure d'Or, hors-ligne)
+
+### Alphas — cadence et valeur
+
+Spawn : 0,8 % par tentative, 6 zones, tentatives toutes les 3 s par zone sous cap (10) → ≈ 1,2 tentative/s
+serveur → **un Alpha quelque part toutes les ~21 s** en moyenne, max 1 vivant par zone, durée de vie 90 s →
+1-2 Alphas vivants simultanément sur la carte en permanence. Chacun demande **8 tirs acceptés** (0,30 s de
+cooldown → ≥ 2,4 s de tir minimum par joueur, plus le temps de le rattraper : il fuit à 14,4 studs/s).
+
+Valeur d'un Alpha par rapport à la capture normale de la même espèce : planchers Grande ×2 / Or ×8 /
+multiplicateur ×3 → **multiple garanti ×48** de la valeur de base de l'espèce (vs espérance x5,3-x17 par
+capture normale selon l'arme). Un Alpha Kraken légendaire (base 50B $) vaut au minimum **2,4T $**, et
+l'enclos correspondant rapporte 40B $/s. C'est LE jackpot du milieu de partie : rare, chassable, annoncé.
+
+### Heure d'Or — espérance sur 90 s
+
+Chance ×2 avant cap : à 4 dés, la part de tirs à LUCK ≥ 50 passe de 7,8 % à ~15 % (le cap x100 reste le
+vrai limiteur — voir constat 2). Revenus ×1,5 : sur un enclos plein, 90 s de vague + 50 % de revenu ≈
+135 s de revenu plein de cadeau. Toutes les 15-25 min : ~10 % du temps de session en surge — assez pour
+être un événement, pas assez pour devenir la norme. Coût serveur nul (un booléen + deux multiplicateurs).
+
+### Production hors-ligne — enveloppe maximale
+
+Plafond 2 h + 0,5 h par renaissance (max 8 h) à mi-taux → au revenu plein du Marais (12,5B $/s) et 8
+rebirths (cap 8 h à mi-taux), une nuit de 8 h rapporte `12,5B × 0,5 × 28 800 ≈ 180T $` — l'ordre de
+grandeur de la 2ᵉ renaissance tardive (61T $) : le retour quotidien finance un bout de progression sans
+casser la courbe (le revenu live reste x2 supérieur au hors-ligne).
+
+### Codex — coût de complétion
+
+24 espèces × 4 variantes de taille + 4 de matériau utiles = 120 variantes finissables ; à ~6
+captures/min, la complétion 100 % demande ~2 h de chasse ciblée — les jalons (25/60/120) s'étalent sur la
+première semaine de jeu. Les récompenses (25 K → 1 M $) sont calibrées comme des bonus de fin de session
+de zone 2-3, pas comme des moteurs de progression.
+
+---
+
 ## Annexe — provenance des constantes (Config.lua)
 
 | Constante du script | Valeur | Emplacement Config |
