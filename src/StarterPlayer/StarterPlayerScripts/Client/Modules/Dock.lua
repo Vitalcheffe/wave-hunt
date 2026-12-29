@@ -80,13 +80,14 @@ function Dock.Init(services: { [string]: any })
 
         local holder = mk("Frame", {
                 Name = "Dock",
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -D.Space.M, 0, D.Space.M),
-                Size = UDim2.new(0, D.Metrics.Dock.ButtonWidth, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 Parent = screenGui,
         }) :: Frame
+        -- anchor-true mount: the nav rail hugs the top-right corner at every
+        -- viewport (no UIScale drift); buttons stack downward via AutomaticSize
+        Responsive.Mount(screenGui, holder, { 1, -D.Space.M, 0, D.Space.M },
+                { 0, D.Metrics.Dock.ButtonWidth, 0, 0 }, Vector2.new(1, 0))
         listFrame = holder
 
         mk("UIListLayout", {

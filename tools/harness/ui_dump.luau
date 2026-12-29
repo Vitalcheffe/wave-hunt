@@ -167,6 +167,21 @@ Mock.run(3) -- ranch auto-claim + profile load
 
 local playerGui = alice:FindFirstChild("PlayerGui")
 
+-- Responsive v2: mounted clusters live inside a transparent "<Name>_Mount"
+-- wrapper; resolve either shape.
+local function topCluster(gui: any, name: string): any
+        local direct = gui:FindFirstChild(name)
+        if direct ~= nil then
+                return direct
+        end
+        local wrap = gui:FindFirstChild(name .. "_Mount")
+        if wrap ~= nil then
+                return wrap:FindFirstChild(name)
+        end
+        return nil
+end
+
+
 local Config = loaded.Config
 
 local RemoteProxy = {}
@@ -719,7 +734,7 @@ dumpScene("shop")
 -- SCENE: shop_fence (ENCLOS tab clicked through the real tab button)
 ----------------------------------------------------------------------
 
-local shopPanel = playerGui:FindFirstChild("WaveHuntPanels"):FindFirstChild("ShopPanel")
+local shopPanel = topCluster(playerGui:FindFirstChild("WaveHuntPanels"), "ShopPanel")
 local shopTabStrip = shopPanel:FindFirstChild("Tabs") -- UIComponents.TabBar root (respects props.Name)
 local fenceTab = shopTabStrip:FindFirstChild("Tab_Fence")
 fenceTab.MouseButton1Click:Fire()
@@ -801,7 +816,7 @@ Mock.run(0.3)
 dumpScene("codex")
 
 local codexGui = playerGui:FindFirstChild("WaveHuntCodex")
-local codexPanel = codexGui:FindFirstChild("CodexPanel")
+local codexPanel = topCluster(codexGui, "CodexPanel")
 local anyCard = nil
 for _, child in ipairs(codexPanel:FindFirstChild("Grid"):GetChildren()) do
         if child.Name == "CodexCard" then

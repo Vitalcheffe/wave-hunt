@@ -58,7 +58,7 @@ preuves visuelles honnêtes (jamais un mock présenté comme rendu engine).
 - `python3 tools/check_project.py` → 41 fichiers clean.
 - `luau-compile --binary` → 41/41.
 - Type gate → **api-critical = 0**.
-- Harness serveur → **68/68**. Harness client → **75/75** (+3 assertions : HUD s'efface/revient,
+- Harness serveur → **68/68**. Harness client → **78/78** (v2 pass 2 : wrapper mounts) (+3 assertions : HUD s'efface/revient,
   toast en file puis vidange).
 - `rojo build` → OK.
 - 21 scènes re-rasterisées, audit 0 défaut.
@@ -232,3 +232,58 @@ appel `scenario.luau` étendus (paramètre `UDim` ajouté avant `UDim2`).
 5. [ ] Sons additionnels si de nouveaux rbxasset vérifiés identifiés (voir Config.Sounds, uniquement rbxasset://).
 6. [ ] Optimisation : pooling des modèles d'animaux si profiling Studio le justifie.
 7. [ ] Site web VERCEL : GELÉ par décision produit (la priorité est le jeu).
+
+## Session 2026-12-30 (2) — VISUAL EXCELLENCE v2 pass 2 : Responsive v2 (le bug de dérive UIScale racine)
+
+**Découverte majeure (par l'instrumentation, pas par devinette)** : la pass 1 avait posé un
+`UIScale` racine sur chaque ScreenGui. Dans le moteur, un UIScale sous un ScreenGui met à
+l'échelle TOUT le sous-arbre résolu **vers l'origine de l'écran** : sur téléphone (scale 0,62),
+les clusters ancrés aux bords (barre d'armes, plaque de zone, rail du dock) et les panneaux
+centrés **dérivent vers le haut-gauche**. Pire : le rasteriseur d'approximation n'appliquait
+PAS l'UIScale du tout — les rendus téléphone de la pass 1 peignaient du desktop non-échelle et
+cachaient totalement la casse.
+
+**Fix — Responsive v2 (montages wrapper ancre-vrai)** :
+- Chaque cluster top-level reçoit un **wrapper transparent ancré juste** : Position/Size
+  calculés en code (composantes scale LITTÉRALES → ancres bords/centre restent VRAIES à
+  chaque viewport ; offsets × scale responsive) ; le cluster s'épingle dedans à son ancrage
+  design, garde sa taille desktop littérale + un **UIScale interne** → remplit exactement le
+  wrapper ; les tweens de Size gardent leurs littéraux (croissance symétrique dans la
+  direction design à chaque viewport).
+- Un Heartbeat partagé re-monte tout au changement de viewport ; registre à clés faibles.
+- Plus AUCUN UIScale sur les ScreenGuis — la source de dérive est supprimée.
+- Montés : StatusCluster, WavePill, GoldenPill, AlphaBar, 4 bandes vignette, WeaponBar,
+  RebirthBar, ZonePlate, CarriedBanner, CaptureCard, HeroCard, ConfirmDialog, TOUS les
+  panneaux (via la factory `UIComponents.Panel` — shop/ranch/settings/quests/codex en un
+  seul point), bannière jalons codex, rail dock, couloir toasts, carte tutoriel.
+- Motion.EnterPanel/ExitPanel + pop de la carte tutoriel relatifs à `Responsive.Scale()`
+  (multiplicatif) — les entrées se lisent identiquement à chaque viewport.
+
+**Vérité du rasteriseur (fidélité moteur)** :
+- UIScale appliqué (hoisté sur le nœud parent) avec pivot moteur : échelle ancestrale =
+  transform uniforme du sous-arbre ; l'UIScale PROPRE d'un nœud pivote autour de SON
+  AnchorPoint.
+- TextScaled ajuste la largeur ET la hauteur (comme le moteur, borné par le cap
+  UITextSizeConstraint) → plus de faux clips de texte.
+- **Nouvel audit de chevauchement** : les clusters top-level d'un même ScreenGui ne doivent
+  pas s'intersecter.
+- Le dump résout les clusters à travers les frames `<Nom>_Mount`.
+
+**Vérification (instruments objectifs, 21 scènes × 3 viewports)** :
+- Audit chevauchement : **0 collision inattendue** (restants = superpositions voulues :
+  bandes vignette derrière le HUD, internes du réticule, ConfirmDialog au-dessus du shop).
+- Audit texte : **0 texte coupé, 0 débordement vertical, 0 hors-viewport**.
+- Géométrie numérique (téléphone 844×390, scale 0,62) : WavePill centré x=422 ✓, WeaponBar
+  bas-centre ✓, RebirthBar bas-gauche ✓, ZonePlate bas-droite au bord ✓, TOUS les panneaux
+  à (0.5, 0.5) exactement centrés — desktop, tablette, téléphone.
+- Scan pixel des PNG (détection de lignes par couleur de surface) : barre d'armes lignes
+  339–381/390 ✓, plaque de zone 353–381 ✓, or rebirth 350–382 ✓. (Le groupe VLM a mal lu
+  la bande sombre centrale comme une « barre d'armes dérivante » : c'est la carte TUTORIEL,
+  volontairement visible dans les scènes téléphone.)
+- Pile complète : check 41 fichiers propres · luau-compile · type gate api-critical=0 ·
+  serveur **68/68** · client **78/78, zéro erreur runtime** · rojo build OK.
+- Les 5 commits v2 pass 1 + pass 2 poussés et vérifiés (GPG, GitHub `verified: true`).
+
+**Candidats prochaine passe** : remplissage du hub quêtes (3 quotidiennes + succès ou
+empty-state), paddings ranch/settings, marge detail-codex vs grille, rim de contraste du
+réticule sur terrains clairs.

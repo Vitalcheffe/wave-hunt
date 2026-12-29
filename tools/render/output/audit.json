@@ -1,1 +1,398 @@
-[]
+[
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteTop_Mount' (0,0,1280,110) intersect 272x98px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteLeft_Mount' (0,0,110,720) intersect 98x118px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/WavePill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'WavePill_Mount' (460,12,360,42) x 'VignetteTop_Mount' (0,0,1280,110) intersect 360x42px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+WeaponBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'WeaponBar_Mount' (334,636,612,72) intersect 612x72px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'RebirthBar_Mount' (12,656,258,52) intersect 258x52px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'ZonePlate_Mount' (1098,660,170,48) intersect 170x48px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteLeft_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteLeft_Mount' (0,0,110,720) x 'RebirthBar_Mount' (12,656,258,52) intersect 98x52px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteTop_Mount' (0,0,1280,110) intersect 272x98px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteLeft_Mount' (0,0,110,720) intersect 98x118px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/WavePill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'WavePill_Mount' (460,12,360,42) x 'VignetteTop_Mount' (0,0,1280,110) intersect 360x42px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/GoldenPill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'GoldenPill_Mount' (370,62,540,34) x 'VignetteTop_Mount' (0,0,1280,110) intersect 540x34px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/AlphaBar_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'AlphaBar_Mount' (420,104,440,46) x 'VignetteTop_Mount' (0,0,1280,110) intersect 440x6px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+WeaponBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'WeaponBar_Mount' (334,636,612,72) intersect 612x72px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'RebirthBar_Mount' (12,656,258,52) intersect 258x52px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'ZonePlate_Mount' (1098,660,170,48) intersect 170x48px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteLeft_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteLeft_Mount' (0,0,110,720) x 'RebirthBar_Mount' (12,656,258,52) intersect 98x52px"
+ },
+ {
+  "scene": "capture",
+  "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteTop_Mount' (0,0,1280,110) intersect 272x98px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteLeft_Mount' (0,0,110,720) intersect 98x118px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/WavePill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'WavePill_Mount' (460,12,360,42) x 'VignetteTop_Mount' (0,0,1280,110) intersect 360x42px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/AlphaBar_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'AlphaBar_Mount' (420,104,440,46) x 'VignetteTop_Mount' (0,0,1280,110) intersect 440x6px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+WeaponBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'WeaponBar_Mount' (334,636,612,72) intersect 612x72px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'RebirthBar_Mount' (12,656,258,52) intersect 258x52px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'ZonePlate_Mount' (1098,660,170,48) intersect 170x48px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteLeft_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteLeft_Mount' (0,0,110,720) x 'RebirthBar_Mount' (12,656,258,52) intersect 98x52px"
+ },
+ {
+  "scene": "notify",
+  "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteTop_Mount' (0,0,1280,110) intersect 272x98px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (12,12,272,118) x 'VignetteLeft_Mount' (0,0,110,720) intersect 98x118px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/WavePill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'WavePill_Mount' (460,12,360,42) x 'VignetteTop_Mount' (0,0,1280,110) intersect 360x42px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/AlphaBar_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'AlphaBar_Mount' (420,104,440,46) x 'VignetteTop_Mount' (0,0,1280,110) intersect 440x6px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteLeft_Mount' (0,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'VignetteRight_Mount' (1170,0,110,720) intersect 110x110px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+WeaponBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'WeaponBar_Mount' (334,636,612,72) intersect 612x72px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'RebirthBar_Mount' (12,656,258,52) intersect 258x52px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,610,1280,110) x 'ZonePlate_Mount' (1098,660,170,48) intersect 170x48px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteLeft_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteLeft_Mount' (0,0,110,720) x 'RebirthBar_Mount' (12,656,258,52) intersect 98x52px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "confirm",
+  "path": "WaveHuntPanels/ConfirmDialog_Mount+ShopPanel_Mount",
+  "kind": "overlap",
+  "detail": "'ConfirmDialog_Mount' (460,269,360,182) x 'ShopPanel_Mount' (325,90,630,540) intersect 360x182px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (7,7,169,73) x 'VignetteTop_Mount' (0,0,844,68) intersect 169x61px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/StatusCluster_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'StatusCluster_Mount' (7,7,169,73) x 'VignetteLeft_Mount' (0,0,68,390) intersect 61x73px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/WavePill_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'WavePill_Mount' (310,7,223,26) x 'VignetteTop_Mount' (0,0,844,68) intersect 223x26px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/AlphaBar_Mount+VignetteTop_Mount",
+  "kind": "overlap",
+  "detail": "'AlphaBar_Mount' (286,64,273,29) x 'VignetteTop_Mount' (0,0,844,68) intersect 273x4px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,844,68) x 'VignetteLeft_Mount' (0,0,68,390) intersect 68x68px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteTop_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteTop_Mount' (0,0,844,68) x 'VignetteRight_Mount' (776,0,68,390) intersect 68x68px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteLeft_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,322,844,68) x 'VignetteLeft_Mount' (0,0,68,390) intersect 68x68px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+VignetteRight_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,322,844,68) x 'VignetteRight_Mount' (776,0,68,390) intersect 68x68px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+WeaponBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,322,844,68) x 'WeaponBar_Mount' (232,338,379,45) intersect 379x45px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,322,844,68) x 'RebirthBar_Mount' (7,350,160,32) intersect 160x32px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteBottom_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteBottom_Mount' (0,322,844,68) x 'ZonePlate_Mount' (731,353,105,30) intersect 105x30px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteLeft_Mount+RebirthBar_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteLeft_Mount' (0,0,68,390) x 'RebirthBar_Mount' (7,350,160,32) intersect 61x32px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
+  "kind": "overlap",
+  "detail": "'VignetteRight_Mount' (776,0,68,390) x 'ZonePlate_Mount' (731,353,105,30) intersect 61x30px"
+ }
+]

@@ -170,14 +170,17 @@ local function animatePanelOut(panel: { [string]: any }, key: string)
         root.Visible = true
         local scale = root:FindFirstChild("PanelScale") :: UIScale?
         if scale ~= nil then
-                Motion.Play(scale :: Instance, { Scale = 0.96 }, "Exit", "PanelScaleExit")
+                -- relative to the responsive scale (mounted panels): the exit
+                -- reads identically at every viewport
+                Motion.Play(scale :: Instance, { Scale = Responsive.Scale() * 0.96 }, "Exit", "PanelScaleExit")
         end
         task.delay(D.Motion.Duration.Quick, function()
                 -- guard: a fast reopen must not hide a live panel
                 if activePanelKey ~= key then
                         root.Visible = false
                         if scale ~= nil then
-                                scale.Scale = 1
+                                local uiScale = scale :: UIScale
+                                uiScale.Scale = Responsive.Scale()
                         end
                 end
         end)
@@ -262,15 +265,16 @@ local nextZoneLabel: TextLabel
 local function buildStatusCluster()
         local panel = frame({
                 Name = "StatusCluster",
-                AnchorPoint = Vector2.new(0, 0),
-                Position = UDim2.new(0, D.Space.M, 0, D.Space.M),
-                Size = UDim2.new(0, D.Metrics.HUD.StatusWidth, 0, D.Metrics.HUD.StatusHeight),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.08,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        -- anchor-true mount: pinned top-left at every viewport, offsets x scale
+        Responsive.Mount(hudGui, panel, { 0, D.Space.M, 0, D.Space.M },
+                { 0, D.Metrics.HUD.StatusWidth, 0, D.Metrics.HUD.StatusHeight },
+                Vector2.new(0, 0))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = panel })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,
@@ -381,15 +385,18 @@ local waveTickSeen = 99 -- last integer countdown we ticked at
 local function pillShell(name: string, parent: ScreenGui, position: UDim2, size: UDim2, radius: number): (Frame, TextLabel)
         local pill = frame({
                 Name = name,
-                AnchorPoint = Vector2.new(0.5, 0),
-                Position = position,
-                Size = size,
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.1,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = parent,
         })
+        -- anchor-true mount from the design literal: top-center pills that
+        -- stay TRUE-centered at every viewport (no UIScale drift)
+        Responsive.Mount(parent, pill,
+                { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
+                { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
+                Vector2.new(0.5, 0))
         mk("UICorner", { CornerRadius = UDim.new(0, radius), Parent = pill })
         local text = label({
                 Name = "Text",
@@ -510,9 +517,6 @@ local function buildWaveStack()
         -- alpha boss bar (hidden until an alpha is engaged)
         alphaBar = frame({
                 Name = "AlphaBar",
-                AnchorPoint = Vector2.new(0.5, 0),
-                Position = UDim2.new(0.5, 0, 0, 104),
-                Size = UDim2.new(0, 440, 0, 46),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.06,
                 BorderSizePixel = 0,
@@ -520,6 +524,7 @@ local function buildWaveStack()
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        Responsive.Mount(hudGui, alphaBar, { 0.5, 0, 0, 104 }, { 0, 440, 0, 46 }, Vector2.new(0.5, 0))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = alphaBar })
         mk("UIStroke", {
                 Color = D.Color.Alpha,
@@ -738,15 +743,19 @@ local function buildVignette()
         for _, edge in ipairs(edges) do
                 local band = frame({
                         Name = "Vignette" .. edge.Name,
-                        AnchorPoint = edge.Anchor,
-                        Position = edge.Pos,
-                        Size = edge.Size,
                         BackgroundColor3 = D.Color.Wave,
                         BackgroundTransparency = 1,
                         BorderSizePixel = 0,
                         ZIndex = 1,
                         Parent = hudGui,
                 })
+                -- anchor-true mount per band (scale components stay literal so
+                -- the bands hug their screen edges at every viewport)
+                local e = edge
+                Responsive.Mount(hudGui, band,
+                        { e.Pos.X.Scale, e.Pos.X.Offset, e.Pos.Y.Scale, e.Pos.Y.Offset },
+                        { e.Size.X.Scale, e.Size.X.Offset, e.Size.Y.Scale, e.Size.Y.Offset },
+                        e.Anchor)
                 mk("UIGradient", {
                         Rotation = edge.Rot,
                         Transparency = NumberSequence.new({
@@ -792,15 +801,15 @@ local function buildWeaponBar()
         local barWidth = count * slotW + (count - 1) * gap + 12
         local bar = frame({
                 Name = "WeaponBar",
-                AnchorPoint = Vector2.new(0.5, 1),
-                Position = UDim2.new(0.5, 0, 1, -D.Space.M),
-                Size = UDim2.new(0, barWidth, 0, slotH + 12),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.14,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        -- anchor-true mount: bottom-center at every viewport, width x scale
+        Responsive.Mount(hudGui, bar, { 0.5, 0, 1, -D.Space.M },
+                { 0, barWidth, 0, slotH + 12 }, Vector2.new(0.5, 1))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = bar })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,
@@ -1010,15 +1019,14 @@ local zonePlateZoneIndex = 0
 local function buildZonePlate()
         zonePlate = frame({
                 Name = "ZonePlate",
-                AnchorPoint = Vector2.new(1, 1),
-                Position = UDim2.new(1, -D.Space.M, 1, -D.Space.M),
-                Size = UDim2.new(0, 170, 0, 48),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.1,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        Responsive.Mount(hudGui, zonePlate, { 1, -D.Space.M, 1, -D.Space.M },
+                { 0, 170, 0, 48 }, Vector2.new(1, 1))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = zonePlate })
         zonePlateStroke = mk("UIStroke", {
                 Name = "PlateStroke",
@@ -1129,15 +1137,14 @@ end
 local function buildRebirthBar()
         rebirthBar = frame({
                 Name = "RebirthBar",
-                AnchorPoint = Vector2.new(0, 1),
-                Position = UDim2.new(0, D.Space.M, 1, -D.Space.M),
-                Size = UDim2.new(0, 258, 0, 52),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.08,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        Responsive.Mount(hudGui, rebirthBar, { 0, D.Space.M, 1, -D.Space.M },
+                { 0, 258, 0, 52 }, Vector2.new(0, 1))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = rebirthBar })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,
@@ -1233,9 +1240,6 @@ end
 local function buildCarriedBanner()
         carriedBanner = frame({
                 Name = "CarriedBanner",
-                AnchorPoint = Vector2.new(0, 1),
-                Position = UDim2.new(0, D.Space.M, 1, -70),
-                Size = UDim2.new(0, 320, 0, 46),
                 BackgroundColor3 = D.Color.Accent,
                 BackgroundTransparency = 0.05,
                 BorderSizePixel = 0,
@@ -1243,6 +1247,8 @@ local function buildCarriedBanner()
                 ZIndex = 2,
                 Parent = hudGui,
         })
+        Responsive.Mount(hudGui, carriedBanner, { 0, D.Space.M, 1, -70 },
+                { 0, 320, 0, 46 }, Vector2.new(0, 1))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = carriedBanner })
         mk("UIStroke", {
                 Color = D.Color.AccentGlow,
@@ -1584,9 +1590,6 @@ local function buildAlerts()
         -- capture celebration card
         captureCard = frame({
                 Name = "CaptureCard",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.5, 96),
-                Size = UDim2.new(0, 470, 0, 132),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.04,
                 BorderSizePixel = 0,
@@ -1594,6 +1597,8 @@ local function buildAlerts()
                 ZIndex = 2,
                 Parent = alertGui,
         })
+        Responsive.Mount(alertGui, captureCard, { 0.5, 0, 0.5, 96 },
+                { 0, 470, 0, 132 }, Vector2.new(0.5, 0.5))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.XL), Parent = captureCard })
         mk("UIStroke", {
                 Name = "CaptureStroke",
@@ -1690,9 +1695,6 @@ local function buildAlerts()
         -- alpha / event hero card (spawn + victory)
         heroCard = frame({
                 Name = "HeroCard",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.5, -140),
-                Size = UDim2.new(0, 430, 0, 104),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.04,
                 BorderSizePixel = 0,
@@ -1700,6 +1702,8 @@ local function buildAlerts()
                 ZIndex = 2,
                 Parent = alertGui,
         })
+        Responsive.Mount(alertGui, heroCard, { 0.5, 0, 0.5, -140 },
+                { 0, 430, 0, 104 }, Vector2.new(0.5, 0.5))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.XL), Parent = heroCard })
         local heroStroke = mk("UIStroke", {
                 Name = "HeroStroke",
@@ -2047,9 +2051,6 @@ local function buildBackdrop()
         -- confirmation dialog (topmost)
         confirmDialog = frame({
                 Name = "ConfirmDialog",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.5, 0),
-                Size = UDim2.new(0, 360, 0, 182),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.04,
                 BorderSizePixel = 0,
@@ -2057,6 +2058,8 @@ local function buildBackdrop()
                 ZIndex = 10,
                 Parent = panelGui,
         })
+        Responsive.Mount(panelGui, confirmDialog, { 0.5, 0, 0.5, 0 },
+                { 0, 360, 0, 182 }, Vector2.new(0.5, 0.5))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = confirmDialog })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,

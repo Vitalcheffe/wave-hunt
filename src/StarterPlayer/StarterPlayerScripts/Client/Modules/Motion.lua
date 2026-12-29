@@ -28,6 +28,7 @@ local TweenService = game:GetService("TweenService")
 
 local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
+local Responsive = require(Modules:WaitForChild("Responsive"))
 
 local Motion = {}
 
@@ -364,26 +365,34 @@ end
 
 --------------------------------------------------------------------
 -- Panel enter/exit (the canonical open/close shape)
+--
+-- The panel's UIScale is ALSO the responsive scaler (mounted panels), so
+-- every literal here is relative to Responsive.Scale(): the pop reads the
+-- same at every viewport instead of flashing to desktop size on phones.
 --------------------------------------------------------------------
 
 function Motion.EnterPanel(panel: Frame)
         panel.Visible = true
         local scale = panel:FindFirstChildOfClass("UIScale")
         if scale ~= nil then
-                (scale :: UIScale).Scale = 0.94
-                Motion.Play(scale :: Instance, { Scale = 1 }, "Pop", "PanelScale")
+                local s = Responsive.Scale()
+                local uiScale = scale :: UIScale
+                uiScale.Scale = s * 0.94
+                Motion.Play(scale :: Instance, { Scale = s }, "Pop", "PanelScale")
         end
 end
 
 function Motion.ExitPanel(panel: Frame, onDone: () -> ())
         local scale = panel:FindFirstChildOfClass("UIScale")
         if scale ~= nil then
-                Motion.Play(scale :: Instance, { Scale = 0.96 }, "Exit", "PanelScaleExit")
+                local s = Responsive.Scale()
+                Motion.Play(scale :: Instance, { Scale = s * 0.97 }, "Exit", "PanelScaleExit")
         end
         task.delay(d(M.Duration.Quick), function()
                 panel.Visible = false
                 if scale ~= nil then
-                        (scale :: UIScale).Scale = 1
+                        local uiScale = scale :: UIScale
+                        uiScale.Scale = Responsive.Scale()
                 end
                 if onDone ~= nil then
                         onDone()

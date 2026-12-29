@@ -147,6 +147,22 @@ end
 
 local results = { pass = 0, fail = 0 }
 
+
+-- Resolve a top-level HUD/panel cluster. Responsive v2 wraps every mounted
+-- cluster in a transparent "<Name>_Mount" frame, so lookups accept both the
+-- legacy direct child and the wrapper's inner cluster.
+local function top(gui: any, name: string): any
+        local direct = gui:FindFirstChild(name)
+        if direct ~= nil then
+                return direct
+        end
+        local wrap = gui:FindFirstChild(name .. "_Mount")
+        if wrap ~= nil then
+                return wrap:FindFirstChild(name)
+        end
+        return nil
+end
+
 local function check(name: string, condition: boolean, detail: string?)
         if condition then
                 results.pass += 1
@@ -287,19 +303,19 @@ check("quest gui created", gui("WaveHuntQuestUI") ~= nil)
 check("tutorial gui created", gui("WaveHuntTutorial") ~= nil)
 
 local hud = gui("WaveHuntHUD")
-check("HUD status cluster built", hud:FindFirstChild("StatusCluster") ~= nil)
-check("HUD wave pill built", hud:FindFirstChild("WavePill") ~= nil)
-check("HUD golden pill built", hud:FindFirstChild("GoldenPill") ~= nil)
-check("HUD alpha health bar built", hud:FindFirstChild("AlphaBar") ~= nil)
-check("HUD weapon bar built", hud:FindFirstChild("WeaponBar") ~= nil)
-check("HUD weapon slots built", #(hud:FindFirstChild("WeaponBar"):GetChildren()) >= 8)
-check("HUD rebirth bar built", hud:FindFirstChild("RebirthBar") ~= nil)
-check("HUD carried banner built", hud:FindFirstChild("CarriedBanner") ~= nil)
-check("HUD vignette bands built", hud:FindFirstChild("VignetteTop") ~= nil)
+check("HUD status cluster built", top(hud, "StatusCluster") ~= nil)
+check("HUD wave pill built", top(hud, "WavePill") ~= nil)
+check("HUD golden pill built", top(hud, "GoldenPill") ~= nil)
+check("HUD alpha health bar built", top(hud, "AlphaBar") ~= nil)
+check("HUD weapon bar built", top(hud, "WeaponBar") ~= nil)
+check("HUD weapon slots built", #(top(hud, "WeaponBar"):GetChildren()) >= 8)
+check("HUD rebirth bar built", top(hud, "RebirthBar") ~= nil)
+check("HUD carried banner built", top(hud, "CarriedBanner") ~= nil)
+check("HUD vignette bands built", top(hud, "VignetteTop") ~= nil)
 
 local dockGui = gui("WaveHuntDock")
 local dockEntries = 0
-for _, child in ipairs(dockGui:FindFirstChild("Dock"):GetChildren()) do
+for _, child in ipairs(top(dockGui, "Dock"):GetChildren()) do
         if tostring(child.Name):sub(1, 5) == "Dock_" then
                 dockEntries += 1
         end
@@ -318,7 +334,7 @@ Mock.run(2.2) -- initial RF_GetStats pull + min-display hold + dismiss animation
 
 check("boot splash dismissed on first stats", gui("WaveHuntBoot") == nil, "boot gui still present")
 
-local statusCluster = hud:FindFirstChild("StatusCluster")
+local statusCluster = top(hud, "StatusCluster")
 local cashLabel = statusCluster:FindFirstChild("Cash")
 check("cash ticker rendered", cashLabel ~= nil)
 check("cash text populated", cashLabel and #tostring(cashLabel.Text) > 0, tostring(cashLabel and cashLabel.Text))
@@ -345,7 +361,7 @@ check("income line rendered", incomeLabel ~= nil and tostring(incomeLabel.Text) 
 
 -- zone plate (world anchor, bottom-right): derives the current zone from the
 -- real Range vs Config.Zones thresholds (250 range = zone 2, Savane)
-local zonePlate = hud:FindFirstChild("ZonePlate")
+local zonePlate = top(hud, "ZonePlate")
 check("zone plate built", zonePlate ~= nil)
 local zoneName = zonePlate and zonePlate:FindFirstChild("ZoneName")
 check("zone plate names the current zone", zoneName ~= nil and tostring(zoneName.Text):find("SAVANE") ~= nil, tostring(zoneName and zoneName.Text))
@@ -358,7 +374,7 @@ check("zone plate carries the real index", zoneIndex ~= nil and tostring(zoneInd
 
 print(string.format("[%.2fs] == C4: wave escalation ==", os.clock() - REAL_T0))
 local waveRemote = Mock.Remotes:WaitForChild("RE_WaveUpdate")
-local wavePill = hud:FindFirstChild("WavePill")
+local wavePill = top(hud, "WavePill")
 local waveText = wavePill:FindFirstChild("Text")
 
 waveRemote.OnClientEvent:Fire({ Phase = "Warning", Type = "Mega", Countdown = 5 })
@@ -369,7 +385,7 @@ check("warning text escalated", tostring(waveText.Text):find("MEGA") ~= nil and 
 waveRemote.OnClientEvent:Fire({ Phase = "Sweep", Type = "Mega", Countdown = 0 })
 Mock.run(0.1)
 check("sweep phase colored", wavePill.BackgroundColor3 ~= nil)
-local vignetteBand = hud:FindFirstChild("VignetteTop")
+local vignetteBand = top(hud, "VignetteTop")
 check("danger vignette engaged", vignetteBand ~= nil and vignetteBand.BackgroundTransparency < 0.5, tostring(vignetteBand and vignetteBand.BackgroundTransparency))
 
 waveRemote.OnClientEvent:Fire({ Phase = "Idle", Type = "Prime", Countdown = 100 })
@@ -394,7 +410,7 @@ captureRemote.OnClientEvent:Fire({
 })
 Mock.run(0.9) -- capture entrance + delayed value counter completes
 local alerts = gui("WaveHuntAlerts")
-local captureCard = alerts:FindFirstChild("CaptureCard")
+local captureCard = top(alerts, "CaptureCard")
 check("capture card visible", captureCard ~= nil and captureCard.Visible == true)
 check("capture title carries species", captureCard:FindFirstChild("Title").Text:find("Lapin Sprint") ~= nil)
 check("capture rarity chip colored", captureCard:FindFirstChild("RarityChip").Text == "RARE")
@@ -412,20 +428,20 @@ print(string.format("[%.2fs] == C6: events + alpha ==", os.clock() - REAL_T0))
 local eventRemote = Mock.Remotes:WaitForChild("RE_EventBanner")
 eventRemote.OnClientEvent:Fire({ Kind = "GoldenHour", Phase = "Start", Duration = 90 })
 Mock.run(0.2)
-local goldenPill = hud:FindFirstChild("GoldenPill")
+local goldenPill = top(hud, "GoldenPill")
 check("golden hour pill visible", goldenPill.Visible == true)
 check("golden hour countdown text", tostring(goldenPill:FindFirstChild("Text").Text):find("HEURE D'OR") ~= nil)
 
 eventRemote.OnClientEvent:Fire({ Kind = "AlphaSpawn", Species = "Taureau Titan", Zone = 2 })
 Mock.run(0.2)
-local heroCard = alerts:FindFirstChild("HeroCard")
+local heroCard = top(alerts, "HeroCard")
 check("alpha hero card visible", heroCard.Visible == true)
 check("alpha hero title", heroCard:FindFirstChild("HeroTitle").Text == "ALPHA EN APPROCHE")
 
 local shotRemote = Mock.Remotes:WaitForChild("RE_ShotResult")
 shotRemote.OnClientEvent:Fire({ Ok = true, Alpha = { HP = 600, Max = 1000 } })
 Mock.run(0.2)
-local alphaBar = hud:FindFirstChild("AlphaBar")
+local alphaBar = top(hud, "AlphaBar")
 check("alpha health bar engaged", alphaBar.Visible == true)
 check("alpha hp fill fraction", alphaBar:FindFirstChild("HPTrack"):FindFirstChild("HPFill").Size.X.Scale == 0.6, tostring(alphaBar:FindFirstChild("HPTrack"):FindFirstChild("HPFill").Size.X.Scale))
 
@@ -448,7 +464,7 @@ questRemote.OnClientEvent:Fire({
         Streak = { Count = 3, ClaimedToday = false, NextReward = 800 },
 })
 Mock.run(0.2)
-local questDockButton = dockGui:FindFirstChild("Dock"):FindFirstChild("Dock_Quests")
+local questDockButton = top(dockGui, "Dock"):FindFirstChild("Dock_Quests")
 check("quest dock entry exists", questDockButton ~= nil)
 check("claimable badge visible", questDockButton:FindFirstChild("Badge").Visible == true)
 
@@ -466,7 +482,7 @@ end
 
 pressKey(Mock.Enum.KeyCode.F)
 Mock.run(0.5)
-local shopPanel = panelsGui:FindFirstChild("ShopPanel")
+local shopPanel = top(panelsGui, "ShopPanel")
 check("shop panel opens on F", shopPanel.Visible == true)
 check("shop panel has backdrop", panelsGui:FindFirstChild("Backdrop").Visible == true)
 check("HUD cluster stands down behind a modal", hud.Enabled == false)
@@ -481,12 +497,12 @@ check("shop renders weapon cards", shopCards == #Config.Weapons, tostring(shopCa
 
 pressKey(Mock.Enum.KeyCode.R)
 Mock.run(0.5)
-local ranchPanel = panelsGui:FindFirstChild("RanchPanel")
+local ranchPanel = top(panelsGui, "RanchPanel")
 check("ranch panel opens on R (shop closes)", ranchPanel.Visible == true and shopPanel.Visible == false)
 
 pressKey(Mock.Enum.KeyCode.O)
 Mock.run(0.5)
-local settingsPanel = panelsGui:FindFirstChild("SettingsPanel")
+local settingsPanel = top(panelsGui, "SettingsPanel")
 check("settings panel opens on O", settingsPanel.Visible == true)
 check("settings has volume slider", settingsPanel:FindFirstChild("SliderRow") ~= nil)
 
@@ -503,7 +519,7 @@ print(string.format("[%.2fs] == C9: codex ==", os.clock() - REAL_T0))
 CodexUI.SetVisible(true)
 Mock.run(0.5)
 local codexGui = gui("WaveHuntCodex")
-local codexPanel = codexGui:FindFirstChild("CodexPanel")
+local codexPanel = top(codexGui, "CodexPanel")
 check("codex panel visible", codexPanel.Visible == true)
 
 local codexGrid = codexPanel:FindFirstChild("Grid")
@@ -559,27 +575,27 @@ print(string.format("[%.2fs] == C10: quest hub + toasts ==", os.clock() - REAL_T
 pressKey(Mock.Enum.KeyCode.Q)
 Mock.run(0.5)
 local questGui = gui("WaveHuntQuestUI")
-local questPanel = questGui:FindFirstChild("QuestPanel")
+local questPanel = top(questGui, "QuestPanel")
 check("quest panel opens on Q", questPanel.Visible == true)
 check("quest quest-card rendered", questPanel:FindFirstChild("QuestsPage"):FindFirstChild("QuestCard1") ~= nil)
 
 -- cross-family exclusivity: opening quests closes an open shop-family panel
 pressKey(Mock.Enum.KeyCode.F)
 Mock.run(0.4)
-check("shop reopens via F", panelsGui:FindFirstChild("ShopPanel").Visible == true)
+check("shop reopens via F", top(panelsGui, "ShopPanel").Visible == true)
 pressKey(Mock.Enum.KeyCode.Q)
 Mock.run(0.4)
-check("opening quests closes the shop panel", panelsGui:FindFirstChild("ShopPanel").Visible == false)
+check("opening quests closes the shop panel", top(panelsGui, "ShopPanel").Visible == false)
 
 Notifications.Show("Recompense recuperee : +500 $", "success")
 Mock.run(0.2)
 local notifGui = gui("WaveHuntNotifications")
 -- while a modal owns the screen the toast pauses in the queue (never overlaps)
-check("toast queues behind the open quest hub", notifGui:FindFirstChild("List"):FindFirstChild("Toast_1") == nil)
+check("toast queues behind the open quest hub", top(notifGui, "List"):FindFirstChild("Toast_1") == nil)
 
 pressKey(Mock.Enum.KeyCode.Q) -- close the quest hub -> the queue drains
 Mock.run(0.5)
-check("toast drains when panels close", notifGui:FindFirstChild("List"):FindFirstChild("Toast_1") ~= nil)
+check("toast drains when panels close", top(notifGui, "List"):FindFirstChild("Toast_1") ~= nil)
 
 ----------------------------------------------------------------------
 -- SCENARIO C11 — tutorial card + confirm dialog
@@ -590,11 +606,11 @@ local tutorialRemote = Mock.Remotes:WaitForChild("RE_TutorialStep")
 tutorialRemote.OnClientEvent:Fire({ Index = 1, StepId = "shoot", Title = "ETAPE 1", Desc = "Tire sur un animal sauvage", Done = false })
 Mock.run(0.3)
 local tutorialGui = gui("WaveHuntTutorial")
-check("tutorial card visible", tutorialGui:FindFirstChild("Card").Visible == true)
+check("tutorial card visible", top(tutorialGui, "Card").Visible == true)
 
 UIController.ShowConfirmDialog({ Title = "TOUT VENDRE", Message = "Vendre tout ?", OnConfirm = function() end })
 Mock.run(0.2)
-check("confirm dialog visible", panelsGui:FindFirstChild("ConfirmDialog").Visible == true)
+check("confirm dialog visible", top(panelsGui, "ConfirmDialog").Visible == true)
 
 ----------------------------------------------------------------------
 -- FINAL — zero runtime errors across the whole client boot + interactions

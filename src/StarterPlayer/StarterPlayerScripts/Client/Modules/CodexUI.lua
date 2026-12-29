@@ -1026,9 +1026,6 @@ local function buildPanel()
         -- milestone celebration banner (inside the codex gui, non-blocking)
         milestoneBanner = frame({
                 Name = "MilestoneBanner",
-                AnchorPoint = Vector2.new(0.5, 0),
-                Position = UDim2.new(0.5, 0, 0, 8),
-                Size = UDim2.new(0, 300, 0, 38),
                 BackgroundColor3 = D.Color.Accent,
                 BackgroundTransparency = 0.06,
                 BorderSizePixel = 0,
@@ -1036,6 +1033,9 @@ local function buildPanel()
                 ZIndex = 8,
                 Parent = gui,
         }) :: Frame
+        -- anchor-true mount: top-center at every viewport (offsets x scale)
+        Responsive.Mount(gui, milestoneBanner, { 0.5, 0, 0, 8 },
+                { 0, 300, 0, 38 }, Vector2.new(0.5, 0))
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = milestoneBanner })
         mk("UIStroke", {
                 Color = D.Color.AccentGlow,

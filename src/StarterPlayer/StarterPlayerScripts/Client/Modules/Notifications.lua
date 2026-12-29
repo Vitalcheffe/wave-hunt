@@ -96,14 +96,15 @@ function Notifications.Init(services: { [string]: any })
 
         list = mk("Frame", {
                 Name = "List",
-                AnchorPoint = Vector2.new(0.5, 1),
-                Position = UDim2.new(0.5, 0, 1, -96), -- above weapon bar
-                Size = UDim2.new(0, D.Metrics.Toast.Width, 0, 0),
                 AutomaticSize = Enum.AutomaticSize.Y,
                 BackgroundTransparency = 1,
                 ClipsDescendants = false,
                 Parent = screenGui,
         }) :: Frame
+        -- anchor-true mount: the toast lane owns the band above the weapon bar
+        -- at every viewport; the stack grows upward from its bottom anchor
+        Responsive.Mount(screenGui, list, { 0.5, 0, 1, -96 },
+                { 0, D.Metrics.Toast.Width, 0, 0 }, Vector2.new(0.5, 1))
         mk("UIListLayout", {
                 Padding = UDim.new(0, D.Space.S),
                 SortOrder = Enum.SortOrder.LayoutOrder,
@@ -131,11 +132,19 @@ end
 --------------------------------------------------------------------
 
 -- Raise the stack above a persistent band (e.g. the tutorial card).
+-- y is a DESKTOP-px budget: converted with the responsive scale so the
+-- reservation matches the scaled band at every viewport.
 function Notifications.SetReservedBottom(y: number?)
         reservedBottom = y
         if list ~= nil and gui ~= nil then
                 local bottom = math.max(y or 96, 96)
-                list.Position = UDim2.new(0.5, 0, 1, -bottom)
+                local wrapper = Responsive.MountOf(list)
+                if wrapper ~= nil then
+                        local s = Responsive.Scale()
+                        wrapper.Position = UDim2.new(0.5, 0, 1, -bottom * s)
+                else
+                        list.Position = UDim2.new(0.5, 0, 1, -bottom)
+                end
         end
 end
 

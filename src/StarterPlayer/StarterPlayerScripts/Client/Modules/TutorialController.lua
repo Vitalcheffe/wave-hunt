@@ -66,14 +66,15 @@ local function buildGui()
 
         card = Util.Make("Frame", {
                 Name = "Card",
-                AnchorPoint = Vector2.new(0.5, 1),
-                Position = UDim2.new(0.5, 0, 1, -104), -- above the weapon bar
-                Size = UDim2.new(0, CARD_WIDTH, 0, CARD_HEIGHT),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.06,
                 Visible = false,
                 Parent = gui,
         }) :: Frame?
+        -- anchor-true mount: the card owns the band above the weapon bar at
+        -- every viewport (bottom-center, offsets x responsive scale)
+        Responsive.Mount(gui :: ScreenGui, card :: Frame,
+                { 0.5, 0, 1, -104 }, { 0, CARD_WIDTH, 0, CARD_HEIGHT }, Vector2.new(0.5, 1))
         Util.Make("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = card })
         stroke = Util.Make("UIStroke", {
                 Color = D.Color.Accent,
@@ -273,12 +274,14 @@ local function popCard()
         if scale == nil then
                 return
         end
-        scale.Scale = 0.92
-        Motion.Play(scale :: Instance, { Scale = 1.06 }, "Quick", "CardPop")
+        -- relative to the responsive scale: cardScale IS the mount scaler
+        local s = Responsive.Scale()
+        scale.Scale = s * 0.92
+        Motion.Play(scale :: Instance, { Scale = s * 1.06 }, "Quick", "CardPop")
         task.delay(D.Motion.Duration.Fast, function()
                 local target = cardScale
                 if target ~= nil then
-                        Motion.Play(target :: Instance, { Scale = 1 }, "Tick", "CardPop")
+                        Motion.Play(target :: Instance, { Scale = Responsive.Scale() }, "Tick", "CardPop")
                 end
         end)
 end

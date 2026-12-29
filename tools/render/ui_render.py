@@ -59,6 +59,18 @@ def get_font(name: str, px: float) -> ImageFont.FreeTypeFont:
     return _font_cache[key]
 
 
+# scratch surface for measuring text width without a target image
+_scratch_img = Image.new("RGB", (4, 4))
+_scratch_d = ImageDraw.Draw(_scratch_img)
+
+
+def text_width(font_name: str, fpx: float, text: str) -> float:
+    """Measured rendered width of one line (incl. display tracking)."""
+    f = get_font(font_name, fpx)
+    track = 1.0 if font_name in HEAVY_SET and fpx >= 18 else 0.0
+    return _scratch_d.textlength(text, font=f) + track * max(0, len(text) - 1)
+
+
 def hex_to_rgb(h: str) -> tuple:
     h = h.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -93,6 +105,14 @@ class Node:
         self.children = [Node(c, path + "/" + (c.get("name") or "?")) for c in d.get("ch", [])]
         self.path = path
         self.rect = None  # (x, y, w, h) unscaled
+        # engine-fidelity: a UIScale child scales the PARENT's rendered content
+        # ("multiplies the AbsoluteSize of the parent UI element"). Hoist the
+        # child UIScale's Scale onto the parent node so node_scale() sees it.
+        for c in self.children:
+            if c.cls == "UIScale" and c.props.get("scale") is not None:
+                own = self.props.get("scale")
+                self.props["scale"] = (float(own) if own is not None else 1.0) * float(c.props["scale"])
+                c.props["scale"] = None
 
 
 def parse_scenes(dump_path: str):
@@ -297,12 +317,22 @@ def paint_node(img: Image.Image, node: Node, scale: float,
     if cls not in GUI_OBJECTS:
         return
 
-    # accumulated UIScale
-    s = scale * node_scale(node)
+    # accumulated UIScale (ancestral plain transform + this node's own)
+    own = node_scale(node)
+    s = scale * own
 
     x, y, w, h = node.rect
-    # scale to screen space
-    sx, sy, sw, sh = x * s, y * s, w * s, h * s
+    # Engine fidelity: the ANCESTRAL scale transforms the subtree uniformly
+    # (plain multiply in the ancestor frame); the node's OWN UIScale pivots
+    # around the node's ANCHOR POINT (the anchor pin holds) — so a mounted
+    # cluster exactly fills its anchor-true wrapper, and children inside a
+    # scaled parent keep the uniform transform.
+    ax, ay = (p.get("anchor") or [0, 0])
+    axf, ayf = float(ax), float(ay)
+    sx = scale * (x + axf * w - axf * w * own)
+    sy = scale * (y + ayf * h - ayf * h * own)
+    sw = scale * w * own
+    sh = scale * h * own
     px_x, px_y, px_w, px_h = int(round(sx)), int(round(sy)), int(round(sw)), int(round(sh))
 
     rot = float(p.get("rot", 0) or 0)
@@ -385,7 +415,20 @@ def paint_node(img: Image.Image, node: Node, scale: float,
                 cap = next((c for c in node.children if c.cls == "UITextSizeConstraint"), None)
                 cap_max = float(cap.props.get("maxText", 1e9)) if cap else 1e9
                 cap_min = float(cap.props.get("minText", 6)) if cap else 6
+                # engine TextScaled fits BOTH axes (bounded by the constraint
+                # cap): fit height, then shrink for width like the engine does
                 fpx = min(cap_max, max(cap_min, px_h * 0.82))
+                if text and px_w > 4:
+                    # 2px safety inside the 2px truncation trigger below keeps
+                    # sub-pixel rounding from flagging false clips
+                    fit_w = px_w - 4
+                    tw = text_width(font_name, fpx, text)
+                    if tw > fit_w and tw > 0:
+                        fpx = max(cap_min, fpx * fit_w / tw)
+                        # one refinement pass (font metrics are not perfectly linear)
+                        tw2 = text_width(font_name, fpx, text)
+                        if tw2 > fit_w and tw2 > 0:
+                            fpx = max(cap_min, fpx * fit_w / tw2)
             else:
                 fpx = float(p.get("textSize", 14) or 14) * s
             draw_text(target, px_x, px_y, px_w, px_h, text, tcol + (alpha,),
@@ -557,6 +600,51 @@ def render_scene(name, W, H, tree_d, audit, only=(), world=True) -> Image.Image:
                 walk(c)
     for sg in sgs_sorted:
         walk(sg)
+
+    # overlap audit: top-level HUD clusters (children of one ScreenGui) must
+    # not intersect. Cross-ScreenGui overlap is by design (layers), and
+    # parent/child overlap is composition, so neither is checked here.
+    def paints(n: Node) -> bool:
+        """Cluster has any visible painted surface or text."""
+        if n.props.get("visible") is False:
+            return False
+        bt = n.props.get("bgT", 0.0)
+        if n.cls in ("TextLabel", "TextButton", "TextBox") and n.props.get("text"):
+            return True
+        if n.cls in GUI_OBJECTS and bt is not None and float(bt) < 0.95:
+            return True
+        return any(paints(c) for c in n.children)
+
+    for sg in sgs_sorted:
+        if sg.props.get("visible") is False or sg.props.get("enabled") is False:
+            continue
+        sg_s = node_scale(sg)
+        clusters = [c for c in sg.children
+                    if c.cls in GUI_OBJECTS
+                    and c.props.get("visible") is not False
+                    and c.rect is not None
+                    and paints(c)]
+        for i in range(len(clusters)):
+            for j in range(i + 1, len(clusters)):
+                a, b = clusters[i], clusters[j]
+                s_a = sg_s * node_scale(a)
+                s_b = sg_s * node_scale(b)
+                ax, ay, aw, ah = a.rect
+                bx, by, bw, bh = b.rect
+                ax, ay, aw, ah = ax * s_a, ay * s_a, aw * s_a, ah * s_a
+                bx, by, bw, bh = bx * s_b, by * s_b, bw * s_b, bh * s_b
+                # full-bleed scrims/vignettes/backdrops are intentional layers
+                if aw > 0.9 * W and ah > 0.9 * H:
+                    continue
+                if bw > 0.9 * W and bh > 0.9 * H:
+                    continue
+                ix = min(ax + aw, bx + bw) - max(ax, bx)
+                iy = min(ay + ah, by + bh) - max(ay, by)
+                if ix > 1 and iy > 1:
+                    audit.add(name, f"{sg.name}/{a.name}+{b.name}", "overlap",
+                              f"'{a.name}' ({ax:.0f},{ay:.0f},{aw:.0f},{ah:.0f}) x "
+                              f"'{b.name}' ({bx:.0f},{by:.0f},{bw:.0f},{bh:.0f}) "
+                              f"intersect {ix:.0f}x{iy:.0f}px")
     return img
 
 

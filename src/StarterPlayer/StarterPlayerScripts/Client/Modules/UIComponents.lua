@@ -21,6 +21,7 @@ local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
 local Icons = require(Modules:WaitForChild("Icons"))
+local Responsive = require(Modules:WaitForChild("Responsive"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Util = require(Shared:WaitForChild("Util"))
 
@@ -94,6 +95,9 @@ function UIComponents.Panel(props: { [string]: any }): { [string]: any }
                 ZIndex = props.Z or 2,
                 Parent = props.Parent,
         })
+        local scale = Instance.new("UIScale")
+        scale.Name = "PanelScale"
+        scale.Parent = root
         -- subtle vertical glass gradient
         mk("UIGradient", {
                 Color = ColorSequence.new({
@@ -110,9 +114,19 @@ function UIComponents.Panel(props: { [string]: any }): { [string]: any }
                 Transparency = D.Stroke.PanelTransparency,
                 Parent = root,
         })
-        local scale = Instance.new("UIScale")
-        scale.Name = "PanelScale"
-        scale.Parent = root
+        -- Anchor-true responsive placement: the panel keeps its centered design
+        -- anchor at EVERY viewport and shrinks its offsets by the responsive
+        -- scale (no root-UIScale drift toward the screen origin on phones).
+        -- Reuses the PanelScale entrance scaler as the mount scaler.
+        local pos = props.Position or UDim2.new(0.5, 0, 0.5, 0)
+        local size = props.Size or UDim2.new(0, 400, 0, 300)
+        Responsive.Mount(
+                props.Parent :: ScreenGui,
+                root,
+                { pos.X.Scale, pos.X.Offset, pos.Y.Scale, pos.Y.Offset },
+                { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
+                props.AnchorPoint or Vector2.new(0.5, 0.5)
+        )
 
         -- header band: darker plate that reads as a real title bar
         local header = frame({

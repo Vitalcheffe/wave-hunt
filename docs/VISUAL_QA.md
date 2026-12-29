@@ -1,3 +1,98 @@
+# WAVE HUNT — Visual QA report (VISUAL EXCELLENCE WAVE v2, pass 2)
+
+## PASS 2 — Responsive v2: the root-UIScale drift bug, found and fixed
+
+### The bug (found by instrumenting the pipeline, verified numerically)
+
+Pass 1 shipped a root `UIScale` on every ScreenGui (`Responsive.Apply` v1).
+In the engine, a UIScale under a ScreenGui scales the WHOLE resolved subtree
+toward the screen origin — edge- and center-anchored clusters (weapon bar,
+zone plate, nav rail, centered panels) **drift toward the top-left on phones**.
+Pass 1's rasterizer never applied the UIScale at all, so the phone renders
+hid the breakage (they painted desktop-size, unscaled). Pass 2's first act
+was to make the rasterizer honest (hoist child UIScale onto the parent node,
+paint the subtree scaled): the re-rendered phone scenes then showed the real
+damage — weapon bar floating mid-screen at 0.62 scale, zone plate 220px in
+from the right edge, panels left-drifted — and a new **overlap audit**
+(top-level clusters of one ScreenGui must not intersect) counted real
+collisions (phone: StatusCluster×WavePill, StatusCluster×AlphaBar,
+WeaponBar×RebirthBar, WeaponBar×ZonePlate; tablet: WeaponBar×RebirthBar).
+
+### The fix — Responsive v2 (anchor-true wrapper mounts)
+
+Every top-level cluster now gets a transparent **anchor-true wrapper**:
+
+* wrapper `Position`/`Size` computed in CODE — UDim2 **scale components stay
+  literal** (edge/center anchors stay TRUE at every viewport), offsets × the
+  responsive scale;
+* the cluster pins inside at its design anchor with its desktop-literal size
+  and an **inner UIScale** so the whole subtree scales uniformly — exactly
+  filling the wrapper; Size tweens keep their unscaled literals (they grow
+  symmetrically in the design direction at every viewport);
+* a single shared Heartbeat relayout re-applies every mount on viewport
+  change (resize/rotation); the registry is weak-keyed (no leaks);
+* NO UIScale remains on any ScreenGui — the drift source is gone.
+
+Mounted: StatusCluster, WavePill, GoldenPill, AlphaBar, all 4 vignette bands,
+WeaponBar, RebirthBar, ZonePlate, CarriedBanner, CaptureCard, HeroCard,
+ConfirmDialog, every panel (via the `UIComponents.Panel` factory — shop/ranch/
+settings/quests/codex in one place), the codex milestone banner, the dock
+nav rail, the toast lane, the tutorial card. Motion's panel pops and the
+tutorial card pop are now RELATIVE to `Responsive.Scale()` (multiplicative)
+so entrances read identically at every viewport.
+
+### Verification (all objective instruments)
+
+* Overlap audit on all 21 scenes × 3 viewports: **0 unexpected cluster
+  collisions** (remaining flagged pairs are by-design layering: vignette edge
+  bands behind HUD, crosshair internals, ConfirmDialog over the shop panel).
+* Text audit: **0 clipped text, 0 vertical overflow, 0 out-of-viewport** after
+  teaching the rasterizer engine-true TextScaled (fits BOTH axes, bounded by
+  the UITextSizeConstraint cap).
+* Numeric geometry straight from the dump (844×390 phone, scale 0.62):
+  WavePill centered at x=422±112 ✓, WeaponBar bottom-center 379×45 ✓,
+  RebirthBar bottom-left ✓, ZonePlate bottom-right at the screen margin ✓,
+  ALL panels at (0.5, 0.5) exactly centered — desktop, tablet and phone.
+* Pixel-truth scan of the rendered PNGs (surface-color row detection):
+  weapon bar occupies rows 339–381 of 390 ✓, zone plate 353–381 ✓, rebirth
+  gold accents 350–382 ✓. The mid-screen dark band the VLM art reviews
+  misread as a "drifted weapon row" is the TUTORIAL CARD (intentionally
+  visible in the phone scene states).
+* Validation stack: check 41 files clean · luau-compile · type gate
+  api-critical=0 · server harness 68/68 · **client harness 78/78 (0 runtime
+  errors)** · rojo build OK. The client harness was taught the wrapper DOM
+  (clusters resolve through `<Name>_Mount` frames).
+
+### Rasterizer fidelity upgrades this pass
+
+* UIScale applied (hoisted onto the parent node) with engine-true pivoting:
+  ancestral scale transforms the subtree uniformly; a node's OWN UIScale
+  pivots around the node's AnchorPoint.
+* TextScaled fits width as well as height (2 passes + safety margin), so
+  approximation text no longer false-clips on small viewports.
+* New overlap audit between top-level clusters of one ScreenGui.
+* The dump harness resolves clusters through mount wrappers.
+
+### Honest limits (unchanged)
+
+The rasterizer still cannot render ViewportFrame 3D previews, the engine's
+true font raster/kerning, or motion feel; VLM art reviews of approximation
+sheets remain advisory only — in this pass they misread positions on three
+occasions ("88 $" unit bug, "ranch drift", "weapon bar mid-left"), each
+contradicted by the numeric + pixel evidence. Objective instruments
+(audit + geometry + pixel scans) are the source of truth.
+
+### Next-pass candidates
+
+* Quest hub dead space when the seeded scene renders a single row (fill the
+  hub with the 3-daily + achievements state or an explicit empty state).
+* Ranch panel: TOUT VENDRE right padding + vertical dead zone between slots
+  and buttons. Settings: footer clearance + section spacing.
+* Codex detail strip vs grid-bottom row margin.
+* Crosshair contrast rim over bright terrain (world-FX polish).
+
+---
+
 # WAVE HUNT — Visual QA report (VISUAL EXCELLENCE WAVE v2, pass 1)
 
 ## What this report is (and is not)
@@ -10,7 +105,7 @@ it and which do not.
 **Pipeline** (`tools/harness/ui_dump.luau` + `tools/render/ui_render.py`):
 
 1. The REAL server + REAL client controllers boot in the headless harness (the
-   same mock environment as the 68/68 server and 75/75 client harnesses — real
+     same mock environment as the 68/68 server and 78/78 client harnesses — real
    `Config`, real remote contracts, real component factories).
 2. A scene gallery drives every surface through the real event pipeline
    (stats, wave warning/sweep, capture, golden hour, tutorial, shop tabs,
