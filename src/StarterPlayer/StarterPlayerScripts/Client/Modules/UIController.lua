@@ -1,15 +1,18 @@
 --!strict
--- WAVE HUNT — UIController: the rebuilt player-facing shell.
+-- WAVE HUNT — UIController v2: the player-facing shell, rebuilt for the
+-- visual-excellence wave on DesignTokens + Motion + UIComponents v2 + Icons.
 --
--- Built entirely on DesignTokens + Motion + UIComponents + Responsive + Dock.
 -- Owns:
---   HUD          — status cluster (top-left), wave stack (top-center),
---                  weapon bar (bottom-center), rebirth bar (bottom-left),
---                  carried banner, danger vignette
+--   HUD          — hunt ledger (top-left): cash hero + income ticker + zone
+--                  progress; wave stack (top-center); weapon bar (bottom-center
+--                  with per-weapon color identity); rebirth bar (bottom-left
+--                  with afford progress); carried banner; danger vignette
 --   Panels       — backdrop + BOUTIQUE (F) / MON RANCH (R) / OPTIONS (O)
 --                  + confirmation dialog
---   Alerts       — capture celebration card, alpha hero cards
---   Presentation — wave escalation, Golden Hour pill, alpha health bar,
+--   Alerts       — capture celebration card (creature mark + rarity chips),
+--                  alpha hero cards; DEFERRED while panels are open so
+--                  celebrations never collide with modal surfaces
+--   Presentation — wave escalation, Golden Hour pill, alpha boss bar,
 --                  zone fog lerp
 -- Remote contracts are unchanged: every listener below matches Config.Remotes.
 -- Server remains authoritative; this module only renders state it receives.
@@ -28,6 +31,7 @@ local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
 local UIComponents = require(Modules:WaitForChild("UIComponents"))
+local Icons = require(Modules:WaitForChild("Icons"))
 local Responsive = require(Modules:WaitForChild("Responsive"))
 local Dock = require(Modules:WaitForChild("Dock"))
 
@@ -49,6 +53,10 @@ local function frame(props: { [string]: any }): Frame
         return mk("Frame", props) :: Frame
 end
 
+local function touchLayout(): boolean
+        return Responsive.IsTouch()
+end
+
 --------------------------------------------------------------------
 -- GUIs (layered per DesignTokens.Layer)
 --------------------------------------------------------------------
@@ -62,10 +70,13 @@ local backdrop: Frame
 
 --------------------------------------------------------------------
 -- Panel manager: one open panel at a time, backdrop, dock tint, ESC.
+-- Also owns the global "panel open" state that suppresses world-FX
+-- (crosshair) and defers celebration alerts while any modal is up.
 --------------------------------------------------------------------
 
 local panels: { [string]: { Root: Frame, OnOpen: (() -> ())?, OnClose: (() -> ())? } } = {}
 local activePanelKey: string? = nil
+local externalPanelsOpen = 0 -- codex/quests family (tracked via OnExternalPanel)
 
 local function notifyLocal(text: string, kind: string)
         if Services.Notifications then
@@ -91,6 +102,66 @@ local function setBackdrop(show: boolean)
                         end
                 end)
         end
+end
+
+-- -------------------------------------------------------------------
+-- Celebration deferral: while ANY panel family is open, capture/hero cards
+-- queue instead of colliding with modal surfaces.
+-- -------------------------------------------------------------------
+
+local deferredCapture: { [string]: any }? = nil
+local deferredHero: { title: string, sub: string, color: Color3 }? = nil
+
+local function anyPanelOpen(): boolean
+        return activePanelKey ~= nil or externalPanelsOpen > 0
+end
+
+local function updatePanelSuppression()
+        local open = anyPanelOpen()
+        -- world-FX crosshair hides while a modal owns the screen
+        if Services.CrosshairFX ~= nil then
+                pcall(function()
+                        Services.CrosshairFX.SetSuppressed(open)
+                end)
+        end
+        -- the gameplay HUD cluster (hunt ledger, wave stack, weapon bar,
+        -- rebirth bar, carried banner, vignette) yields the whole screen to
+        -- an open modal: event banners never fight panel headers for the
+        -- same pixels. The toast stack pauses (server toasts queue) so the
+        -- modal stays readable from every layer.
+        if hudGui ~= nil then
+                hudGui.Enabled = not open
+        end
+        -- toasts never fight an open modal: the stack pauses and queued toasts
+        -- drain the moment every panel closes
+        if Services.Notifications ~= nil then
+                pcall(function()
+                        Services.Notifications.SetPanelBottom(open and 1 or nil)
+                end)
+        end
+        if not open then
+                -- flush queued celebrations the moment every panel closed
+                if deferredCapture ~= nil then
+                        local payload = deferredCapture
+                        deferredCapture = nil
+                        UIController.ShowCapture(payload)
+                end
+                if deferredHero ~= nil then
+                        local hero = deferredHero
+                        deferredHero = nil
+                        UIController.ShowHeroCard(hero.title, hero.sub, hero.color)
+                end
+        end
+end
+
+-- Public: CodexUI/QuestUI report their open state so suppression stays exact.
+function UIController.OnExternalPanel(open: boolean)
+        if open then
+                externalPanelsOpen += 1
+        else
+                externalPanelsOpen = math.max(0, externalPanelsOpen - 1)
+        end
+        updatePanelSuppression()
 end
 
 local function animatePanelOut(panel: { [string]: any }, key: string)
@@ -119,6 +190,7 @@ local function closePanel(key: string)
         end
         animatePanelOut(panel, key)
         panel.OnClose()
+        updatePanelSuppression()
 end
 
 local function openPanel(key: string)
@@ -149,6 +221,7 @@ local function openPanel(key: string)
         panel.Root.Visible = true
         Motion.EnterPanel(panel.Root)
         panel.OnOpen()
+        updatePanelSuppression()
 end
 
 local function togglePanel(key: string)
@@ -160,23 +233,28 @@ local function togglePanel(key: string)
                         animatePanelOut(panel, key)
                         panel.OnClose()
                 end
+                updatePanelSuppression()
         else
                 openPanel(key)
         end
 end
 
 local function closeActivePanel()
+        -- the confirm dialog owns ESC first (it sits above every panel)
+        if UIController.HideConfirmIfVisible() then
+                return
+        end
         if activePanelKey ~= nil then
                 togglePanel(activePanelKey)
         end
 end
 
 --------------------------------------------------------------------
--- HUD — status cluster (top-left): cash hero, income, range, next zone
+-- HUD — hunt ledger (top-left): cash hero, income ticker, zone progress
 --------------------------------------------------------------------
 
 local cashTicker: { [string]: any }
-local incomeLabel: TextLabel
+local incomeTicker: { [string]: any }
 local rangeFill: Frame
 local rangeLabel: TextLabel
 local nextZoneLabel: TextLabel
@@ -186,7 +264,7 @@ local function buildStatusCluster()
                 Name = "StatusCluster",
                 AnchorPoint = Vector2.new(0, 0),
                 Position = UDim2.new(0, D.Space.M, 0, D.Space.M),
-                Size = UDim2.new(0, 272, 0, 158),
+                Size = UDim2.new(0, D.Metrics.HUD.StatusWidth, 0, D.Metrics.HUD.StatusHeight),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.08,
                 BorderSizePixel = 0,
@@ -200,37 +278,52 @@ local function buildStatusCluster()
                 Transparency = D.Stroke.PanelTransparency,
                 Parent = panel,
         })
+        mk("UIGradient", {
+                Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(188, 194, 200)),
+                }),
+                Rotation = 90,
+                Parent = panel,
+        })
 
-        -- cash hero with animated ticker
+        -- cash hero with animated ticker + coin mark
+        Icons.Create("coin", {
+                Name = "CoinMark",
+                Parent = panel,
+                Position = UDim2.new(0, D.Space.M, 0, 22),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 16,
+                Color = D.Color.Accent,
+                ZIndex = 4,
+        })
         cashTicker = UIComponents.Ticker({
                 Name = "Cash",
-                Position = UDim2.new(0, D.Space.M, 0, D.Space.S + 2),
-                Size = UDim2.new(1, -2 * D.Space.M, 0, 40),
+                Position = UDim2.new(0, D.Space.M + 24, 0, 6),
+                Size = UDim2.new(1, -2 * D.Space.M - 24, 0, 34),
                 TextColor = D.Color.Accent,
                 Format = function(n: number)
                         return Util.Short(n) .. " $"
                 end,
                 Parent = panel,
         })
-
-        incomeLabel = label({
+        incomeTicker = UIComponents.Ticker({
                 Name = "Income",
-                Position = UDim2.new(0, D.Space.M, 0, 54),
-                Size = UDim2.new(1, -2 * D.Space.M, 0, 18),
-                BackgroundTransparency = 1,
-                Text = "+0 $/s",
-                TextColor3 = D.Color.Success,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 3,
+                Position = UDim2.new(0, D.Space.M + 24, 0, 40),
+                Size = UDim2.new(1, -2 * D.Space.M - 24, 0, 16),
+                TextColor = D.Color.Success,
+                FontRole = "Subhead",
+                Format = function(n: number)
+                        return "+" .. Util.Short(n) .. " $/s"
+                end,
                 Parent = panel,
         })
-        UIComponents.ApplyFont(incomeLabel, "Subhead")
 
-        -- range progress (maxed at the last zone requirement)
+        -- zone progression: label + fill toward the next zone unlock
         rangeLabel = label({
                 Name = "RangeText",
-                Position = UDim2.new(0, D.Space.M, 0, 78),
-                Size = UDim2.new(1, -2 * D.Space.M, 0, 16),
+                Position = UDim2.new(0, D.Space.M, 0, 62),
+                Size = UDim2.new(1, -2 * D.Space.M, 0, 14),
                 BackgroundTransparency = 1,
                 Text = "Portee 0",
                 TextColor3 = D.Color.Text,
@@ -238,11 +331,12 @@ local function buildStatusCluster()
                 ZIndex = 3,
                 Parent = panel,
         })
-        UIComponents.ApplyFont(rangeLabel, "Caption")
+        UIComponents.ApplyFont(rangeLabel, "Micro")
+        rangeLabel.TextColor3 = D.Color.TextMuted
 
         local progress = UIComponents.ProgressBar({
                 Name = "Range",
-                Position = UDim2.new(0, D.Space.M, 0, 98),
+                Position = UDim2.new(0, D.Space.M, 0, 80),
                 Size = UDim2.new(1, -2 * D.Space.M, 0, 10),
                 FillColor = D.Color.Primary,
                 Parent = panel,
@@ -252,8 +346,8 @@ local function buildStatusCluster()
 
         nextZoneLabel = label({
                 Name = "NextZone",
-                Position = UDim2.new(0, D.Space.M, 0, 116),
-                Size = UDim2.new(1, -2 * D.Space.M, 0, 16),
+                Position = UDim2.new(0, D.Space.M, 0, 96),
+                Size = UDim2.new(1, -2 * D.Space.M, 0, 14),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.TextMuted,
@@ -266,14 +360,15 @@ local function buildStatusCluster()
 end
 
 --------------------------------------------------------------------
--- HUD — wave stack (top-center): idle/warning/sweep pill, golden pill,
--- alpha health bar
+-- HUD — wave stack (top-center): wave pill, golden pill, alpha boss bar
 --------------------------------------------------------------------
 
 local wavePill: Frame
 local waveLabel: TextLabel
+local waveNumber: TextLabel
 local goldenPill: Frame
 local goldenLabel: TextLabel
+local goldenCountdown: TextLabel = nil
 local alphaBar: Frame
 local alphaFill: Frame
 local alphaLabel: TextLabel
@@ -312,6 +407,35 @@ end
 
 local function buildWaveStack()
         wavePill, waveLabel = pillShell("WavePill", hudGui, UDim2.new(0.5, 0, 0, D.Space.M), UDim2.new(0, 360, 0, 42), D.Radius.Pill)
+        -- wave identity mark on the left edge
+        Icons.Create("wave", {
+                Name = "WaveMark",
+                Parent = wavePill,
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 16,
+                Color = D.Color.WaveFoam,
+                ZIndex = 4,
+        })
+        waveLabel.Size = UDim2.new(1, -2 * D.Space.M - 22 - 74, 1, 0)
+        waveLabel.Position = UDim2.new(0, D.Space.M + 22, 0, 0)
+        waveLabel.TextXAlignment = Enum.TextXAlignment.Left
+        -- the countdown reads as its own hero span: label states the fact,
+        -- the mono number carries the urgency (idles quiet, warns loud)
+        waveNumber = label({
+                Name = "Countdown",
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, -D.Space.M - 2, 0.5, 0),
+                Size = UDim2.new(0, 70, 0, 26),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = D.Color.Accent,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 4,
+                Parent = wavePill,
+        })
+        UIComponents.ApplyFont(waveNumber, "Head")
+        waveNumber.Font = D.Font.Mono
         local stroke = mk("UIStroke", {
                 Color = D.Color.Surface4,
                 Thickness = D.Stroke.Standard,
@@ -320,7 +444,7 @@ local function buildWaveStack()
         }) :: UIStroke
         stroke.Name = "WaveStroke"
 
-        goldenPill, goldenLabel = pillShell("GoldenPill", hudGui, UDim2.new(0.5, 0, 0, 62), UDim2.new(0, 460, 0, 34), D.Radius.Pill)
+        goldenPill, goldenLabel = pillShell("GoldenPill", hudGui, UDim2.new(0.5, 0, 0, 62), UDim2.new(0, 540, 0, 34), D.Radius.Pill)
         goldenPill.BackgroundColor3 = D.Color.GoldenHour
         goldenPill.Visible = false
         local goldStroke = mk("UIStroke", {
@@ -332,8 +456,56 @@ local function buildWaveStack()
         goldStroke.Name = "GoldStroke"
         goldenLabel.TextColor3 = D.Color.TextOnAccent
         goldenLabel.Font = D.Font.Display
+        Icons.Create("sun", {
+                Name = "SunMark",
+                Parent = goldenPill,
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 14,
+                Color = D.Color.TextOnAccent,
+                ZIndex = 4,
+        })
+        goldenLabel.Text = "HEURE D'OR !"
+        goldenLabel.Size = UDim2.new(0, 150, 1, 0)
+        goldenLabel.Position = UDim2.new(0, D.Space.M + 20, 0, 0)
+        goldenLabel.TextXAlignment = Enum.TextXAlignment.Left
+        -- effect chips straight from Config.GoldenHour (real values, no invention)
+        UIComponents.Chip({
+                Name = "LuckChip",
+                Text = "x" .. tostring(Config.GoldenHour.LuckMult) .. " CHANCE",
+                BackgroundColor3 = D.Color.Accent,
+                TextColor3 = D.Color.Background,
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 190, 0.5, 0),
+                Z = 4,
+                Parent = goldenPill,
+        })
+        UIComponents.Chip({
+                Name = "IncomeChip",
+                Text = "x" .. tostring(Config.GoldenHour.IncomeMult) .. " REVENUS",
+                BackgroundColor3 = D.Color.Accent,
+                TextColor3 = D.Color.Background,
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 278, 0.5, 0),
+                Z = 4,
+                Parent = goldenPill,
+        })
+        goldenCountdown = label({
+                Name = "Countdown",
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, -D.Space.M, 0.5, 0),
+                Size = UDim2.new(0, 84, 0, 20),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = D.Color.TextOnAccent,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 4,
+                Parent = goldenPill,
+        })
+        UIComponents.ApplyFont(goldenCountdown, "Subhead")
+        goldenCountdown.Font = D.Font.Mono
 
-        -- alpha health bar (hidden until an alpha is engaged)
+        -- alpha boss bar (hidden until an alpha is engaged)
         alphaBar = frame({
                 Name = "AlphaBar",
                 AnchorPoint = Vector2.new(0.5, 0),
@@ -353,10 +525,19 @@ local function buildWaveStack()
                 Transparency = 0.15,
                 Parent = alphaBar,
         })
+        Icons.Create("boss", {
+                Name = "BossMark",
+                Parent = alphaBar,
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 16,
+                Color = D.Color.Alpha,
+                ZIndex = 4,
+        })
         alphaLabel = label({
                 Name = "AlphaText",
-                Position = UDim2.new(0, D.Space.M, 0, 4),
-                Size = UDim2.new(1, -2 * D.Space.M, 0, 16),
+                Position = UDim2.new(0, D.Space.M + 22, 0, 4),
+                Size = UDim2.new(1, -2 * D.Space.M - 22, 0, 16),
                 BackgroundTransparency = 1,
                 Text = "ALPHA",
                 TextColor3 = D.Color.Alpha,
@@ -386,12 +567,36 @@ local function buildWaveStack()
                 Parent = hpTrack,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = alphaFill })
+        mk("UIGradient", {
+                Color = ColorSequence.new({
+                        ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+                        ColorSequenceKeypoint.new(1, Color3.fromRGB(120, 30, 24)),
+                }),
+                Rotation = 90,
+                Parent = alphaFill,
+        })
+        -- segmented read: 7 hairline gaps on top of the single authoritative fill
+        for i = 1, 7 do
+                local gap = frame({
+                        Name = "Seg" .. tostring(i),
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(i / 8, 0, 0.5, 0),
+                        Size = UDim2.new(0, 2, 1, 0),
+                        BackgroundColor3 = D.Color.Surface1,
+                        BackgroundTransparency = 0.25,
+                        BorderSizePixel = 0,
+                        ZIndex = 5,
+                        Parent = hpTrack,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(0, 1), Parent = gap })
+        end
 end
 
 -- Live wave pill update, driven by RE_WaveUpdate and by stats.Wave.
 -- Danger colors derive client-side from Config.Wave.Types[Type].Color.
 local function updateWavePill(phase: string, typeName: string, countdown: number?)
         local stroke = wavePill:FindFirstChild("WaveStroke") :: UIStroke?
+        local mark = wavePill:FindFirstChild("WaveMark")
         if phase == "Sweep" then
                 local waveType = Config.Wave.Types[typeName]
                 local pillColor = THEME.Danger
@@ -401,9 +606,22 @@ local function updateWavePill(phase: string, typeName: string, countdown: number
                 wavePill.BackgroundColor3 = pillColor
                 waveLabel.Text = "VAGUE " .. string.upper(typeName) .. " EN COURS"
                 waveLabel.TextColor3 = Color3.new(1, 1, 1)
+                waveNumber.Text = ""
                 if stroke ~= nil then
                         stroke.Color = D.Color.WaveFoam
                         stroke.Transparency = 0.2
+                end
+                if mark ~= nil then
+                        (mark :: Instance):Destroy()
+                        Icons.Create("wave", {
+                                Name = "WaveMark",
+                                Parent = wavePill,
+                                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                                AnchorPoint = Vector2.new(0, 0.5),
+                                Size = 16,
+                                Color = Color3.new(1, 1, 1),
+                                ZIndex = 4,
+                        })
                 end
                 Motion.Play(wavePill, { Size = UDim2.new(0, 420, 0, 46) }, "Pop", "WaveSweep")
                 -- hold: one restrained size settle back
@@ -414,8 +632,10 @@ local function updateWavePill(phase: string, typeName: string, countdown: number
                 end)
         elseif phase == "Warning" then
                 wavePill.BackgroundColor3 = D.Color.WaveWarning
-                waveLabel.Text = "VAGUE " .. string.upper(typeName) .. " DANS " .. tostring(countdown or 0) .. " s"
+                waveLabel.Text = "VAGUE " .. string.upper(typeName) .. " DANS"
                 waveLabel.TextColor3 = D.Color.TextOnAccent
+                waveNumber.Text = tostring(math.ceil(tonumber(countdown) or 0)) .. " s"
+                waveNumber.TextColor3 = Color3.new(1, 1, 1)
                 if stroke ~= nil then
                         stroke.Color = D.Color.AccentGlow
                         stroke.Transparency = 0.25
@@ -426,11 +646,19 @@ local function updateWavePill(phase: string, typeName: string, countdown: number
                         waveTickSeen = seconds
                         playSound("Click", 1.5, 0.6)
                         Motion.Shake(wavePill, 3)
+                        Motion.Play(waveNumber, { Size = UDim2.new(0, 78, 0, 28) }, "Pop", "WaveTick")
+                        task.delay(D.Motion.Duration.Fast, function()
+                                if waveNumber.Parent ~= nil then
+                                        Motion.Play(waveNumber, { Size = UDim2.new(0, 70, 0, 26) }, "Tick", "WaveTick")
+                                end
+                        end)
                 end
         else
                 wavePill.BackgroundColor3 = D.Color.Surface1
-                waveLabel.Text = "Prochaine vague dans " .. tostring(countdown or 0) .. " s"
-                waveLabel.TextColor3 = D.Color.Text
+                waveLabel.Text = "PROCHAINE VAGUE DANS"
+                waveLabel.TextColor3 = D.Color.TextMuted
+                waveNumber.Text = tostring(math.ceil(tonumber(countdown) or 0)) .. " s"
+                waveNumber.TextColor3 = D.Color.Accent
                 if stroke ~= nil then
                         stroke.Color = D.Color.Surface4
                         stroke.Transparency = 0.5
@@ -448,11 +676,11 @@ local function startGoldenCountdown(duration: number)
         task.spawn(function()
                 local endsAt = os.clock() + duration
                 while os.clock() < endsAt do
-                        if goldenLabel.Parent == nil then
+                        if goldenPill.Parent == nil then
                                 break
                         end
                         local left = math.ceil(endsAt - os.clock())
-                        goldenLabel.Text = "HEURE D'OR ! Chance x2 - Revenus x1.5 - " .. tostring(left) .. " s"
+                        goldenCountdown.Text = tostring(left) .. " s"
                         task.wait(1)
                 end
                 goldenRunning = false
@@ -545,7 +773,7 @@ local function setVignette(intensity: number)
 end
 
 --------------------------------------------------------------------
--- HUD — weapon bar (bottom-center) with owned/equipped/locked states
+-- HUD — weapon bar (bottom-center): per-weapon color identity
 --------------------------------------------------------------------
 
 local weaponSlots: { { [string]: any } } = {}
@@ -555,7 +783,10 @@ local refreshAll: () -> ()
 
 local function buildWeaponBar()
         local count = #Config.Weapons
-        local slotW, slotH, gap = 66, 58, 8
+        local touch = touchLayout()
+        local slotW = touch and D.Metrics.Weapon.SlotWidthTouch or D.Metrics.Weapon.SlotWidth
+        local slotH = touch and D.Metrics.Weapon.SlotHeightTouch or D.Metrics.Weapon.SlotHeight
+        local gap = 8
         local barWidth = count * slotW + (count - 1) * gap + 12
         local bar = frame({
                 Name = "WeaponBar",
@@ -583,6 +814,7 @@ local function buildWeaponBar()
                         Position = UDim2.new(0, (id - 1) * (slotW + gap) + 6, 0, 6),
                         Size = UDim2.new(0, slotW, 0, slotH),
                         BackgroundColor3 = D.Color.Surface2,
+                        BackgroundTransparency = 0.05,
                         BorderSizePixel = 0,
                         ZIndex = 3,
                         Parent = bar,
@@ -596,12 +828,24 @@ local function buildWeaponBar()
                         Parent = slot,
                 }) :: UIStroke
 
+                -- weapon identity: crosshair mark pinned top-right, clear of
+                -- the key numeral and the dice read
+                local mark = Icons.Create("crosshair", {
+                        Name = "Mark",
+                        Parent = slot,
+                        Position = UDim2.new(1, -6, 0, 5),
+                        AnchorPoint = Vector2.new(1, 0),
+                        Size = 15,
+                        Color = weapon.Color or D.Color.Accent,
+                        ZIndex = 4,
+                })
+
                 local keyLabel = label({
                         Name = "Key",
                         Position = UDim2.new(0, 4, 0, 2),
                         Size = UDim2.new(0, 18, 0, 14),
                         BackgroundTransparency = 1,
-                        Text = tostring(id),
+                        Text = touch and "" or tostring(id),
                         TextColor3 = D.Color.TextFaint,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         ZIndex = 4,
@@ -612,11 +856,12 @@ local function buildWeaponBar()
 
                 local dice = label({
                         Name = "Dice",
-                        Position = UDim2.new(0, 2, 0, 14),
-                        Size = UDim2.new(1, -4, 0, 22),
+                        Position = UDim2.new(0, 4, 0, 18),
+                        Size = UDim2.new(1, -8, 0, 22),
                         BackgroundTransparency = 1,
                         Text = tostring(weapon.Dice) .. "x D",
                         TextColor3 = D.Color.Accent,
+                        TextXAlignment = Enum.TextXAlignment.Left,
                         ZIndex = 4,
                         Parent = slot,
                 })
@@ -634,6 +879,20 @@ local function buildWeaponBar()
                         Parent = slot,
                 })
                 UIComponents.ApplyFont(status, "Micro")
+
+                -- weapon color rail under the slot (identity from real data)
+                local colorRail = frame({
+                        Name = "ColorRail",
+                        AnchorPoint = Vector2.new(0.5, 1),
+                        Position = UDim2.new(0.5, 0, 1, -4),
+                        Size = UDim2.new(0.7, 0, 0, 3),
+                        BackgroundColor3 = weapon.Color or D.Color.Accent,
+                        BackgroundTransparency = 0.35,
+                        BorderSizePixel = 0,
+                        ZIndex = 4,
+                        Parent = slot,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = colorRail })
 
                 local btn = mk("TextButton", {
                         Name = "Hit",
@@ -654,6 +913,8 @@ local function buildWeaponBar()
                         Status = status,
                         Stroke = stroke,
                         Button = btn,
+                        Mark = mark,
+                        ColorRail = colorRail,
                 })
         end
 end
@@ -669,24 +930,40 @@ local function refreshWeaponBar(ranchState: { [string]: any })
         for _, entry in ipairs(weaponSlots) do
                 local isOwned = owned[entry.Id] == true
                 local isCurrent = ranchState.CurrentWeapon == entry.Id
+                local weapon = Config.Weapons[entry.Id]
                 if isCurrent then
                         entry.Slot.BackgroundColor3 = D.Color.Primary
+                        entry.Slot.BackgroundTransparency = 0
                         entry.Stroke.Color = D.Color.AccentGlow
                         entry.Stroke.Transparency = 0.1
                         entry.Status.Text = "EN MAIN"
                         entry.Status.TextColor3 = Color3.new(1, 1, 1)
+                        if entry.ColorRail ~= nil then
+                                entry.ColorRail.BackgroundColor3 = D.Color.AccentGlow
+                                entry.ColorRail.BackgroundTransparency = 0.1
+                        end
                 elseif isOwned then
                         entry.Slot.BackgroundColor3 = D.Color.Surface3
+                        entry.Slot.BackgroundTransparency = 0.05
                         entry.Stroke.Color = D.Color.Surface4
                         entry.Stroke.Transparency = 0.4
                         entry.Status.Text = "ACHETE"
                         entry.Status.TextColor3 = D.Color.TextMuted
+                        if entry.ColorRail ~= nil then
+                                entry.ColorRail.BackgroundColor3 = weapon and weapon.Color or D.Color.Accent
+                                entry.ColorRail.BackgroundTransparency = 0.5
+                        end
                 else
                         entry.Slot.BackgroundColor3 = D.Color.Surface2
+                        entry.Slot.BackgroundTransparency = 0.25
                         entry.Stroke.Color = D.Color.Surface4
                         entry.Stroke.Transparency = 0.6
                         entry.Status.Text = Util.Short(Config.Weapons[entry.Id].Cost) .. " $"
                         entry.Status.TextColor3 = D.Color.TextMuted
+                        if entry.ColorRail ~= nil then
+                                entry.ColorRail.BackgroundColor3 = weapon and weapon.Color or D.Color.Accent
+                                entry.ColorRail.BackgroundTransparency = 0.7
+                        end
                 end
         end
 end
@@ -703,47 +980,50 @@ InvokeSetWeapon = function(id: number)
 end
 
 --------------------------------------------------------------------
--- HUD — rebirth bar (bottom-left) + carried banner
+-- HUD — rebirth bar (bottom-left): badge + afford progress + button
 --------------------------------------------------------------------
 
 local rebirthBadge: TextLabel
 local rebirthButton: TextButton
+local rebirthFill: Frame
+local rebirthBar: Frame
 local carriedBanner: Frame
 local carriedLabel: TextLabel
 local carriedPulseStop: (() -> ())? = nil
 
 local function buildRebirthBar()
-        local panel = frame({
+        rebirthBar = frame({
                 Name = "RebirthBar",
                 AnchorPoint = Vector2.new(0, 1),
                 Position = UDim2.new(0, D.Space.M, 1, -D.Space.M),
-                Size = UDim2.new(0, 258, 0, 48),
+                Size = UDim2.new(0, 258, 0, 52),
                 BackgroundColor3 = D.Color.Surface1,
                 BackgroundTransparency = 0.08,
                 BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = hudGui,
         })
-        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = panel })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = rebirthBar })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,
                 Thickness = D.Stroke.Standard,
                 Transparency = D.Stroke.PanelTransparency,
-                Parent = panel,
+                Parent = rebirthBar,
         })
 
         local badge = frame({
                 Name = "Count",
                 AnchorPoint = Vector2.new(0, 0.5),
                 Position = UDim2.new(0, 6, 0.5, 0),
-                Size = UDim2.new(0, 48, 1, -12),
+                Size = UDim2.new(0, 44, 1, -12),
                 BackgroundColor3 = D.Color.Accent,
                 BorderSizePixel = 0,
                 ZIndex = 3,
-                Parent = panel,
+                Parent = rebirthBar,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = badge })
         rebirthBadge = label({
+                Name = "BadgeText",
                 Size = UDim2.new(1, 0, 1, 0),
                 BackgroundTransparency = 1,
                 Text = "R0",
@@ -755,28 +1035,62 @@ local function buildRebirthBar()
         UIComponents.ApplyFont(rebirthBadge, "Head")
         rebirthBadge.Font = D.Font.Display
 
+        -- afford progress: how close the current cash is to the next rebirth
+        local track = frame({
+                Name = "AffordTrack",
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -6, 0, 6),
+                Size = UDim2.new(1, -62, 0, 8),
+                BackgroundColor3 = D.Color.Surface0,
+                BackgroundTransparency = 0.2,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = rebirthBar,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = track })
+        rebirthFill = frame({
+                Name = "AffordFill",
+                Size = UDim2.new(0, 0, 1, 0),
+                BackgroundColor3 = D.Color.Accent,
+                BorderSizePixel = 0,
+                ZIndex = 4,
+                Parent = track,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = rebirthFill })
+
         rebirthButton = mk("TextButton", {
                 Name = "Rebirth",
-                AnchorPoint = Vector2.new(1, 0.5),
-                Position = UDim2.new(1, -6, 0.5, 0),
-                Size = UDim2.new(1, -62, 1, -12),
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -6, 0, 18),
+                Size = UDim2.new(1, -62, 0, 26),
                 BackgroundColor3 = D.Color.Accent,
                 Text = "REBIRTH",
                 TextColor3 = D.Color.TextOnAccent,
                 AutoButtonColor = false,
                 BorderSizePixel = 0,
                 ZIndex = 3,
-                Parent = panel,
+                Parent = rebirthBar,
         }) :: TextButton
         rebirthButton.Font = D.Font.Display
         UIComponents.ApplyFont(rebirthButton, "Subhead")
         rebirthButton.Font = D.Font.Display
+        rebirthButton.TextXAlignment = Enum.TextXAlignment.Left
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = rebirthButton })
         mk("UIStroke", {
                 Color = D.Color.AccentDark,
                 Thickness = D.Stroke.Hairline,
                 Transparency = 0.3,
                 Parent = rebirthButton,
+        })
+        -- rebirth glyph on the button's right edge
+        Icons.Create("rebirth", {
+                Name = "RebirthMark",
+                Parent = rebirthButton,
+                Position = UDim2.new(1, -8, 0.5, 0),
+                AnchorPoint = Vector2.new(1, 0.5),
+                Size = 13,
+                Color = D.Color.TextOnAccent,
+                ZIndex = 4,
         })
         Motion.Press(rebirthButton)
 end
@@ -801,12 +1115,23 @@ local function buildCarriedBanner()
                 Transparency = 0.15,
                 Parent = carriedBanner,
         })
+        Icons.Create("paw", {
+                Name = "CarryMark",
+                Parent = carriedBanner,
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 16,
+                Color = D.Color.TextOnAccent,
+                ZIndex = 4,
+        })
         carriedLabel = label({
-                Size = UDim2.new(1, -16, 1, 0),
-                Position = UDim2.new(0, D.Space.M, 0, 0),
+                Name = "Text",
+                Size = UDim2.new(1, -16 - 26, 1, 0),
+                Position = UDim2.new(0, D.Space.M + 26, 0, 0),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.TextOnAccent,
+                TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 3,
                 Parent = carriedBanner,
         })
@@ -856,6 +1181,12 @@ local function refreshRebirth(stats: { [string]: any })
                 UIComponents.StyleButton(rebirthButton, "Secondary", false)
                 rebirthButton.Font = D.Font.Display
         end
+        -- afford progress drives the mini bar (real cash vs real cost)
+        if cost > 0 then
+                Motion.Fill(rebirthFill, math.clamp(cash / cost, 0.02, 1), "RebirthAfford")
+        else
+                Motion.Fill(rebirthFill, 1, "RebirthAfford")
+        end
 end
 
 local function onRebirthClicked()
@@ -886,7 +1217,7 @@ local function onRebirthClicked()
 end
 
 --------------------------------------------------------------------
--- Boot splash: first-join loading veil (wordmark + pulsing dots).
+-- Boot splash v2: wordmark + wave mark + intent line + pulsing dots.
 -- Dismissed on the first stats payload (or a 15 s failsafe). The veil
 -- always lives at least BOOT_MIN seconds so an instant profile load
 -- still reads as a deliberate entrance instead of a one-frame flash.
@@ -906,11 +1237,22 @@ local function runBootDismiss()
                 Motion.Play(root, { BackgroundTransparency = 1 }, "Slow", "BootOut")
                 local wordmark = root:FindFirstChild("Wordmark") :: TextLabel?
                 local subtitle = root:FindFirstChild("Subtitle") :: TextLabel?
+                local mark = root:FindFirstChild("BootMark")
                 if wordmark ~= nil then
                         Motion.Play(wordmark, { TextTransparency = 1 }, "Slow", "BootOut")
                 end
                 if subtitle ~= nil then
                         Motion.Play(subtitle, { TextTransparency = 1 }, "Slow", "BootOut")
+                end
+                for _, child in ipairs(root:GetChildren()) do
+                        if child.Name == "BootDot" or child.Name == "BootMark" then
+                                for _, part in ipairs((child :: Instance):GetChildren()) do
+                                        if part:IsA("GuiObject") then
+                                                Motion.Play(part, { BackgroundTransparency = 1 }, "Fade", "BootOut")
+                                        end
+                                end
+                                Motion.Play(child :: Instance, { BackgroundTransparency = 1 }, "Fade", "BootOut")
+                        end
                 end
         end
         task.delay(D.Motion.Duration.Slow + 0.1, function()
@@ -954,30 +1296,50 @@ local function buildBootSplash()
                 ZIndex = 1,
                 Parent = bootGui,
         })
+        -- hairline frame: gives the veil an intentional composition
+        local lockup = frame({
+                Name = "Lockup",
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.46, 0),
+                Size = UDim2.new(0, 460, 0, 96),
+                BackgroundTransparency = 1,
+                ZIndex = 2,
+                Parent = root,
+        })
         local wordmark = label({
                 Name = "Wordmark",
                 AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.46, 0),
-                Size = UDim2.new(0, 420, 0, 54),
+                Position = UDim2.new(0.5, 14, 0.32, 0),
+                Size = UDim2.new(1, -28, 0, 54),
                 BackgroundTransparency = 1,
                 Text = "WAVE HUNT",
                 TextColor3 = D.Color.Accent,
-                ZIndex = 2,
-                Parent = root,
+                ZIndex = 3,
+                Parent = lockup,
         })
         wordmark.Font = D.Font.Display
         UIComponents.ApplyFont(wordmark, "Display")
         wordmark.Font = D.Font.Display
+        -- wave mark left of the wordmark (brand lockup)
+        Icons.Create("wave", {
+                Name = "BootMark",
+                Parent = lockup,
+                Position = UDim2.new(0, 0, 0.32, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 30,
+                Color = D.Color.Accent,
+                ZIndex = 3,
+        })
         local subtitle = label({
                 Name = "Subtitle",
                 AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.54, 0),
-                Size = UDim2.new(0, 420, 0, 22),
+                Position = UDim2.new(0.5, 0, 0.78, 0),
+                Size = UDim2.new(1, -40, 0, 22),
                 BackgroundTransparency = 1,
                 Text = "Chargement du monde...",
                 TextColor3 = D.Color.TextMuted,
-                ZIndex = 2,
-                Parent = root,
+                ZIndex = 3,
+                Parent = lockup,
         })
         UIComponents.ApplyFont(subtitle, "Body")
         -- three pulsing dots under the subtitle
@@ -1011,15 +1373,16 @@ local function buildBootSplash()
 end
 
 --------------------------------------------------------------------
--- Alerts — capture celebration card + alpha hero cards
+-- Alerts — capture celebration card + alpha hero cards (v2)
 --------------------------------------------------------------------
 
 local captureCard: Frame
 local captureRail: Frame
+local captureIconChip: Frame
 local captureTitle: TextLabel
 local captureRarity: TextLabel
 local captureValue: TextLabel
-local captureDetails: TextLabel
+local captureChips: Frame
 local captureSeq = 0
 
 local heroCard: Frame
@@ -1033,6 +1396,16 @@ local function rarityVisual(rarity: string): (Color3, string)
                 color = Util.RarityColor(rarity)
         end
         return color, string.upper(rarity)
+end
+
+-- archetype lookup for the creature mark (real Config data, never invented)
+local function speciesByName(name: string): { [string]: any }?
+        for _, species in ipairs(Config.Species) do
+                if species.Name == name then
+                        return species
+                end
+        end
+        return nil
 end
 
 local function buildAlerts()
@@ -1067,11 +1440,24 @@ local function buildAlerts()
                 Parent = captureCard,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.XL), Parent = captureRail })
+        -- creature mark chip (left column): filled per capture with real data
+        captureIconChip = frame({
+                Name = "CreatureChip",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, D.Space.L, 0.5, 0),
+                Size = UDim2.new(0, 56, 0, 56),
+                BackgroundColor3 = D.Color.Accent,
+                BackgroundTransparency = 0.88,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = captureCard,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = captureIconChip })
 
         captureTitle = label({
                 Name = "Title",
-                Position = UDim2.new(0, D.Space.L, 0, 10),
-                Size = UDim2.new(1, -3 * D.Space.L, 0, 30),
+                Position = UDim2.new(0, D.Space.L + 68, 0, 10),
+                Size = UDim2.new(1, -3 * D.Space.L - 68, 0, 30),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Text,
@@ -1087,7 +1473,7 @@ local function buildAlerts()
                 Name = "RarityChip",
                 AnchorPoint = Vector2.new(1, 0),
                 Position = UDim2.new(1, -D.Space.L, 0, 12),
-                Size = UDim2.new(0, 110, 0, 22),
+                Size = UDim2.new(0, 96, 0, 22),
                 BackgroundColor3 = D.Color.Accent,
                 BorderSizePixel = 0,
                 Text = "",
@@ -1096,11 +1482,12 @@ local function buildAlerts()
                 Parent = captureCard,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = captureRarity })
+        UIComponents.ApplyFont(captureRarity, "Caption")
 
         captureValue = label({
                 Name = "Value",
-                Position = UDim2.new(0, D.Space.L, 0, 44),
-                Size = UDim2.new(1, -3 * D.Space.L, 0, 36),
+                Position = UDim2.new(0, D.Space.L + 68, 0, 44),
+                Size = UDim2.new(1, -3 * D.Space.L - 68, 0, 36),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Accent,
@@ -1112,18 +1499,21 @@ local function buildAlerts()
         UIComponents.ApplyFont(captureValue, "Display")
         captureValue.Font = D.Font.Display
 
-        captureDetails = label({
-                Name = "Details",
-                Position = UDim2.new(0, D.Space.L, 0, 86),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 34),
+        -- detail chips row: size / material / chance as real data chips
+        captureChips = frame({
+                Name = "DetailChips",
+                Position = UDim2.new(0, D.Space.L + 68, 0, 106),
+                Size = UDim2.new(1, -2 * D.Space.L - 68, 0, 18),
                 BackgroundTransparency = 1,
-                Text = "",
-                TextColor3 = D.Color.TextMuted,
-                TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 3,
+                ZIndex = 4,
                 Parent = captureCard,
         })
-        UIComponents.ApplyFont(captureDetails, "Body")
+        mk("UIListLayout", {
+                Padding = UDim.new(0, D.Space.S),
+                FillDirection = Enum.FillDirection.Horizontal,
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = captureChips,
+        })
 
         -- alpha / event hero card (spawn + victory)
         heroCard = frame({
@@ -1147,13 +1537,36 @@ local function buildAlerts()
                 Parent = heroCard,
         }) :: UIStroke
         heroStroke.Name = "HeroStroke"
+        -- boss mark chip on the left column
+        local heroChip = frame({
+                Name = "HeroChip",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, D.Space.L, 0.5, 0),
+                Size = UDim2.new(0, 48, 0, 48),
+                BackgroundColor3 = D.Color.Alpha,
+                BackgroundTransparency = 0.85,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = heroCard,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = heroChip })
+        Icons.Create("boss", {
+                Name = "HeroMark",
+                Parent = heroChip,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = 26,
+                Color = D.Color.Alpha,
+                ZIndex = 4,
+        })
         heroTitle = label({
                 Name = "HeroTitle",
-                Position = UDim2.new(0, D.Space.L, 0, 16),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 38),
+                Position = UDim2.new(0, D.Space.L + 60, 0, 16),
+                Size = UDim2.new(1, -2 * D.Space.L - 60, 0, 38),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Alpha,
+                TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 3,
                 Parent = heroCard,
         })
@@ -1162,18 +1575,24 @@ local function buildAlerts()
         heroTitle.Font = D.Font.Display
         heroSub = label({
                 Name = "HeroSub",
-                Position = UDim2.new(0, D.Space.L, 0, 58),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 30),
+                Position = UDim2.new(0, D.Space.L + 60, 0, 58),
+                Size = UDim2.new(1, -2 * D.Space.L - 60, 0, 30),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Text,
+                TextXAlignment = Enum.TextXAlignment.Left,
                 ZIndex = 3,
                 Parent = heroCard,
         })
         UIComponents.ApplyFont(heroSub, "Subhead")
 end
 
-local function showCapture(result: { [string]: any })
+-- Public (used by the deferral queue): show the capture celebration.
+function UIController.ShowCapture(result: { [string]: any })
+        if anyPanelOpen() then
+                deferredCapture = result
+                return
+        end
         captureSeq += 1
         local token = captureSeq
         playSound("Hit")
@@ -1184,6 +1603,7 @@ local function showCapture(result: { [string]: any })
         end
         local rarity = tostring(species.Rarity or "Commun")
         local rarityColor, rarityText = rarityVisual(rarity)
+        local speciesDef = speciesByName(tostring(species.Name or ""))
 
         captureTitle.Text = (species.Name or "Creature") .. " attrape !"
         captureTitle.TextColor3 = rarityColor
@@ -1194,13 +1614,66 @@ local function showCapture(result: { [string]: any })
         end
         captureRarity.Text = rarityText
         captureRarity.BackgroundColor3 = rarityColor
+        captureIconChip.BackgroundColor3 = rarityColor
 
-        local detailLines = {
-                tostring(result.SizeName or ""),
-                tostring(result.MaterialName or ""),
-                "Chance : " .. tostring(result.OneIn or "?"),
-        }
-        captureDetails.Text = table.concat(detailLines, "   -   ")
+        -- creature mark from the real species definition when it exists
+        for _, child in ipairs(captureIconChip:GetChildren()) do
+                if child.Name == "Icon_Creature" or child.Name == "CreatureMark" then
+                        child:Destroy()
+                end
+        end
+        if speciesDef ~= nil then
+                Icons.Creature(speciesDef, {
+                        Name = "CreatureMark",
+                        Parent = captureIconChip,
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Size = 38,
+                        Color = rarityColor,
+                        ZIndex = 4,
+                })
+        else
+                Icons.Create("paw", {
+                        Name = "CreatureMark",
+                        Parent = captureIconChip,
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Size = 30,
+                        Color = rarityColor,
+                        ZIndex = 4,
+                })
+        end
+
+        -- detail chips (real values only)
+        for _, child in ipairs(captureChips:GetChildren()) do
+                if child:IsA("GuiObject") then
+                        child:Destroy()
+                end
+        end
+        UIComponents.Chip({
+                Name = "ChipSize",
+                Text = tostring(result.SizeName or "?"),
+                BackgroundColor = D.Color.Surface3,
+                TextColor = D.Color.Text,
+                LayoutOrder = 1,
+                Parent = captureChips,
+        })
+        UIComponents.Chip({
+                Name = "ChipMaterial",
+                Text = tostring(result.MaterialName or "?"),
+                BackgroundColor = D.Color.Surface3,
+                TextColor = D.Color.Text,
+                LayoutOrder = 2,
+                Parent = captureChips,
+        })
+        UIComponents.Chip({
+                Name = "ChipLuck",
+                Text = "1 sur " .. tostring(result.OneIn or "?"),
+                BackgroundColor = D.Color.Surface3,
+                TextColor = D.Color.Text,
+                LayoutOrder = 3,
+                Parent = captureChips,
+        })
 
         -- entrance
         captureCard.Visible = true
@@ -1243,17 +1716,30 @@ local function showCapture(result: { [string]: any })
         end)
 end
 
--- Hero announcement: alpha spawn / alpha down / custom event moments.
-local function showHeroCard(titleText: string, subText: string, color: Color3)
+-- Public: hero announcement (alpha spawn / alpha down), deferred when modal.
+function UIController.ShowHeroCard(titleText: string, subText: string, color: Color3)
+        if anyPanelOpen() then
+                deferredHero = { title = titleText, sub = subText, color = color }
+                return
+        end
         heroSeq += 1
         local token = heroSeq
         local stroke = heroCard:FindFirstChild("HeroStroke") :: UIStroke?
+        local mark = heroCard:FindFirstChild("HeroChip"):FindFirstChild("HeroMark")
         heroTitle.Text = titleText
         heroTitle.TextColor3 = color
         heroSub.Text = subText
         if stroke ~= nil then
                 stroke.Color = color
                 stroke.Transparency = 0.1
+        end
+        -- the hero mark tint follows the event identity (crimson spawn / gold victory)
+        if mark ~= nil then
+                for _, child in ipairs((mark :: Instance):GetChildren()) do
+                        if child:IsA("GuiObject") then
+                                (child :: GuiObject).BackgroundColor3 = color
+                        end
+                end
         end
         heroCard.Visible = true
         heroCard.Size = UDim2.new(0, 380, 0, 94)
@@ -1272,6 +1758,14 @@ local function showHeroCard(titleText: string, subText: string, color: Color3)
         end)
 end
 
+local function showCapture(result: { [string]: any })
+        UIController.ShowCapture(result)
+end
+
+local function showHeroCard(titleText: string, subText: string, color: Color3)
+        UIController.ShowHeroCard(titleText, subText, color)
+end
+
 local function onEventBanner(payload: { [string]: any })
         if type(payload) ~= "table" then
                 return
@@ -1287,14 +1781,14 @@ local function onEventBanner(payload: { [string]: any })
                 end
         elseif kind == "AlphaSpawn" then
                 lastAlphaSpecies = tostring(payload.Species or "ALPHA")
-                showHeroCard(
+                UIController.ShowHeroCard(
                         "ALPHA EN APPROCHE",
                         tostring(payload.Species or "Creature") .. " rode en Zone " .. tostring(payload.Zone or "?"),
                         D.Color.Alpha
                 )
                 hideAlphaBar(false)
         elseif kind == "AlphaDown" then
-                showHeroCard(
+                UIController.ShowHeroCard(
                         "ALPHA VAINCU !",
                         tostring(payload.By or "Un chasseur") .. " a abattu l'alpha " .. tostring(payload.Species or ""),
                         D.Color.Accent
@@ -1305,7 +1799,7 @@ local function onEventBanner(payload: { [string]: any })
 end
 
 --------------------------------------------------------------------
--- Backdrop + confirmation dialog
+-- Backdrop + confirmation dialog (v2: warn icon, danger styling)
 --------------------------------------------------------------------
 
 local confirmDialog: Frame
@@ -1344,6 +1838,15 @@ local function hideConfirmDialog()
                 confirmDialog.BackgroundTransparency = 0.04
                 confirmAction = nil
         end)
+end
+
+-- ESC (and any programmatic close) dismisses a visible confirm dialog first.
+function UIController.HideConfirmIfVisible(): boolean
+        if confirmDialog ~= nil and confirmDialog.Visible then
+                hideConfirmDialog()
+                return true
+        end
+        return false
 end
 
 local function buildBackdrop()
@@ -1389,10 +1892,32 @@ local function buildBackdrop()
                 Transparency = 0.2,
                 Parent = confirmDialog,
         })
+        -- warn icon chip
+        local warnChip = frame({
+                Name = "WarnChip",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, D.Space.L, 0, 30),
+                Size = UDim2.new(0, 34, 0, 34),
+                BackgroundColor3 = D.Color.Danger,
+                BackgroundTransparency = 0.86,
+                BorderSizePixel = 0,
+                ZIndex = 11,
+                Parent = confirmDialog,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = warnChip })
+        Icons.Create("warn", {
+                Name = "WarnMark",
+                Parent = warnChip,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = 18,
+                Color = D.Color.Danger,
+                ZIndex = 12,
+        })
         confirmTitle = label({
                 Name = "Title",
-                Position = UDim2.new(0, D.Space.L, 0, D.Space.M),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 26),
+                Position = UDim2.new(0, D.Space.L + 42, 0, 22),
+                Size = UDim2.new(1, -2 * D.Space.L - 42, 0, 26),
                 BackgroundTransparency = 1,
                 Text = "CONFIRMER",
                 TextColor3 = D.Color.Accent,
@@ -1462,12 +1987,12 @@ local activeShopTab = "Weapon"
 local codeInput: TextBox
 
 local SHOP_TABS = {
-        { Key = "Weapon", Label = "ARMES" },
-        { Key = "Training", Label = "ENTRAINEMENT" },
-        { Key = "Fence", Label = "ENCLOS" },
-        { Key = "Treadmill", Label = "TAPIS" },
-        { Key = "Base", Label = "RANCH" },
-        { Key = "Pass", Label = "PASSES" },
+        { Key = "Weapon", Label = "ARMES", Icon = "crosshair" },
+        { Key = "Training", Label = "ENTRAINEMENT", Icon = "speed" },
+        { Key = "Fence", Label = "ENCLOS", Icon = "fence" },
+        { Key = "Treadmill", Label = "TAPIS", Icon = "treadmill" },
+        { Key = "Base", Label = "RANCH", Icon = "ranch" },
+        { Key = "Pass", Label = "PASSES", Icon = "star" },
 }
 
 local function tributeText(tribute: { [string]: any }?): string
@@ -1499,15 +2024,19 @@ local function purchaseErrorText(err: string, need: any): string
         return "Achat impossible (" .. err .. ")"
 end
 
+-- one shop card, icon-led, with a structured action column
 local function shopItemCard(props: { [string]: any }, layoutOrder: number): Frame
         local accent = props.Accent or D.Color.Accent
-        local card = UIComponents.Card({
+        local shell = UIComponents.Card({
                 Name = props.Name or "ShopCard",
-                Height = 64,
+                Height = 66,
                 Accent = accent,
+                Icon = props.Icon,
+                IconColor = props.IconColor or accent,
                 LayoutOrder = layoutOrder,
                 Parent = shopScroller,
         })
+        local card = shell.Root
         -- layout-safe entrance scale (UIListLayout owns Position; UIScale is free)
         local cardScale = Instance.new("UIScale")
         cardScale.Name = "CardScale"
@@ -1516,41 +2045,41 @@ local function shopItemCard(props: { [string]: any }, layoutOrder: number): Fram
 
         local title = label({
                 Name = "Title",
-                Position = UDim2.new(0, 16, 0, 6),
-                Size = UDim2.new(1, -160, 0, 24),
+                Position = UDim2.new(0, 0, 0, 6),
+                Size = UDim2.new(1, 0, 0, 24),
                 BackgroundTransparency = 1,
                 Text = props.Title or "",
                 TextColor3 = D.Color.Text,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 ZIndex = 3,
-                Parent = card,
+                Parent = shell.Content,
         })
         UIComponents.ApplyFont(title, "Subhead")
 
         local sub = label({
                 Name = "Sub",
-                Position = UDim2.new(0, 16, 0, 32),
-                Size = UDim2.new(1, -160, 0, 20),
+                Position = UDim2.new(0, 0, 0, 32),
+                Size = UDim2.new(1, 0, 0, 20),
                 BackgroundTransparency = 1,
                 Text = props.Sub or "",
                 TextColor3 = D.Color.TextMuted,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 TextTruncate = Enum.TextTruncate.AtEnd,
                 ZIndex = 3,
-                Parent = card,
+                Parent = shell.Content,
         })
         UIComponents.ApplyFont(sub, "Caption")
 
         local buy = UIComponents.Button({
                 Name = "Buy",
                 AnchorPoint = Vector2.new(1, 0.5),
-                Position = UDim2.new(1, -10, 0.5, 0),
+                Position = UDim2.new(1, 0, 0.5, 0),
                 Size = UDim2.new(0, 128, 0, 40),
                 Text = props.PriceText or "",
                 Variant = "Primary",
                 Z = 3,
-                Parent = card,
+                Parent = shell.Action,
         })
         if props.Enabled == false then
                 UIComponents.StyleButton(buy, "Primary", false)
@@ -1609,6 +2138,7 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                         local priceText = Util.Short(weapon.Cost) .. " $"
                         local enabled = true
                         local accent = D.Color.Accent
+                        local iconColor = weapon.Color or D.Color.Accent
                         if current then
                                 priceText = "EN MAIN"
                                 enabled = false
@@ -1621,9 +2151,11 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                         end
                         shopItemCard({
                                 Title = weapon.Name,
-                                Sub = tostring(weapon.Dice) .. " des par tir",
+                                Sub = tostring(weapon.Dice) .. " des par tir  ·  cadence " .. string.format("%.2f", weapon.Cooldown) .. " s",
                                 PriceText = priceText,
                                 Accent = accent,
+                                Icon = "crosshair",
+                                IconColor = iconColor,
                                 Enabled = enabled,
                                 OnBuy = function()
                                         if owned then
@@ -1647,6 +2179,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = tostring(fence.Slots) .. " emplacements",
                                         PriceText = "-",
                                         Accent = D.Color.Success,
+                                        Icon = "fence",
+                                        IconColor = D.Color.Success,
                                         Enabled = false,
                                 }, order)
                         elseif i == ranchState.FenceLevel then
@@ -1655,6 +2189,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = tostring(fence.Slots) .. " emplacements",
                                         PriceText = "-",
                                         Accent = D.Color.Primary,
+                                        Icon = "fence",
+                                        IconColor = THEME.FenceWood,
                                         Enabled = false,
                                 }, order)
                         else
@@ -1664,6 +2200,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = tostring(fence.Slots) .. " emplacements  " .. tributeText(fence.Tribute),
                                         PriceText = Util.Short(fence.Cost) .. " $",
                                         Accent = D.Color.Primary,
+                                        Icon = "fence",
+                                        IconColor = THEME.FenceWood,
                                         Enabled = affordable,
                                         OnBuy = function()
                                                 local invokeOk, result = pcall(function()
@@ -1684,6 +2222,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+1.5 vitesse d'entrainement",
                                         PriceText = "-",
                                         Accent = D.Color.Success,
+                                        Icon = "treadmill",
+                                        IconColor = D.Color.Success,
                                         Enabled = false,
                                 }, order)
                         else
@@ -1692,6 +2232,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+1.5 vitesse  " .. tributeText(level.Tribute),
                                         PriceText = Util.Short(level.Cost) .. " $",
                                         Accent = D.Color.Primary,
+                                        Icon = "treadmill",
+                                        IconColor = D.Color.Accent,
                                         Enabled = cash >= level.Cost,
                                         OnBuy = function()
                                                 local invokeOk, result = pcall(function()
@@ -1712,6 +2254,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+6% revenus d'enclos",
                                         PriceText = "-",
                                         Accent = D.Color.Success,
+                                        Icon = "ranch",
+                                        IconColor = D.Color.Success,
                                         Enabled = false,
                                 }, order)
                         else
@@ -1720,6 +2264,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+6% revenus d'enclos  " .. tributeText(level.Tribute),
                                         PriceText = Util.Short(level.Cost) .. " $",
                                         Accent = D.Color.Primary,
+                                        Icon = "ranch",
+                                        IconColor = D.Color.Accent,
                                         Enabled = cash >= level.Cost,
                                         OnBuy = function()
                                                 local invokeOk, result = pcall(function()
@@ -1740,6 +2286,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+" .. tostring(tier.Gain) .. " portee par tir sur le mannequin",
                                         PriceText = "-",
                                         Accent = D.Color.Success,
+                                        Icon = "speed",
+                                        IconColor = tier.Color or D.Color.Success,
                                         Enabled = false,
                                 }, order)
                         else
@@ -1748,6 +2296,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                         Sub = "+" .. tostring(tier.Gain) .. " portee par tir sur le mannequin",
                                         PriceText = Util.Short(tier.Cost) .. " $",
                                         Accent = D.Color.Primary,
+                                        Icon = "speed",
+                                        IconColor = tier.Color or D.Color.Accent,
                                         Enabled = cash >= tier.Cost,
                                         OnBuy = function()
                                                 local invokeOk, result = pcall(function()
@@ -1783,6 +2333,8 @@ local function renderShopTab(stats: { [string]: any }, ranchState: { [string]: a
                                 Sub = pass.Sub,
                                 PriceText = priceText,
                                 Accent = accent,
+                                Icon = "star",
+                                IconColor = D.Color.Gold,
                                 Enabled = enabled,
                                 OnBuy = function()
                                         local invokeOk, result = pcall(function()
@@ -1844,6 +2396,8 @@ local function buildShopPanel()
         local shell = UIComponents.Panel({
                 Name = "ShopPanel",
                 Title = "BOUTIQUE",
+                Subtitle = "Armurerie, equipement & codes hebdo",
+                Icon = "coin",
                 Size = UDim2.new(0, D.Metrics.Panel.ShopWidth + 40, 0, D.Metrics.Panel.ShopHeight + 40),
                 Position = UDim2.new(0.5, 0, 0.5, 0),
                 Parent = panelGui,
@@ -1907,6 +2461,8 @@ local function buildShopPanel()
                 Position = UDim2.new(1, 0, 0, 0),
                 Size = UDim2.new(0.38, -4, 1, 0),
                 Text = "ACTIVER",
+                Icon = "code",
+                IconSize = 12,
                 Variant = "Primary",
                 Z = 4,
                 Parent = codeBar,
@@ -1932,37 +2488,45 @@ local function buildShopPanel()
 end
 
 --------------------------------------------------------------------
--- Ranch panel (R) — animal list + actions
+-- Ranch panel (R) — animal ledger with slot pips + creature marks
 --------------------------------------------------------------------
 
 local ranchPanel: Frame
 local ranchList: ScrollingFrame
 local ranchInfo: TextLabel
+local ranchPips: Frame
 
 local function buildRanchPanel()
         local shell = UIComponents.Panel({
                 Name = "RanchPanel",
                 Title = "MON RANCH",
+                Subtitle = "Enclos et revenus passifs",
+                Icon = "ranch",
                 Size = UDim2.new(0, D.Metrics.Panel.RanchWidth + 40, 0, D.Metrics.Panel.RanchHeight + 60),
                 Position = UDim2.new(0.5, 0, 0.5, 0),
                 Parent = panelGui,
         })
         ranchPanel = shell.Root
 
-        ranchList = UIComponents.Scroller({
-                Name = "List",
+        -- slot pips row: filled = occupied pen slots (real ranch state)
+        ranchPips = frame({
+                Name = "SlotPips",
                 Position = UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 6),
-                Size = UDim2.new(1, -2 * D.Space.L, 1, -(D.Metrics.Panel.Header + 6 + 108)),
-                Layout = "List",
-                Padding = D.Space.S,
+                Size = UDim2.new(1, -2 * D.Space.L, 0, 14),
+                BackgroundTransparency = 1,
+                ZIndex = 3,
                 Parent = ranchPanel,
-        }) :: ScrollingFrame
-
+        })
+        mk("UIListLayout", {
+                Padding = UDim.new(0, 6),
+                FillDirection = Enum.FillDirection.Horizontal,
+                SortOrder = Enum.SortOrder.LayoutOrder,
+                Parent = ranchPips,
+        })
         ranchInfo = label({
                 Name = "Info",
-                AnchorPoint = Vector2.new(0, 1),
-                Position = UDim2.new(0, D.Space.L, 1, -58),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 20),
+                Position = UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 24),
+                Size = UDim2.new(1, -2 * D.Space.L, 0, 18),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.TextMuted,
@@ -1972,12 +2536,23 @@ local function buildRanchPanel()
         })
         UIComponents.ApplyFont(ranchInfo, "Caption")
 
+        ranchList = UIComponents.Scroller({
+                Name = "List",
+                Position = UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 48),
+                Size = UDim2.new(1, -2 * D.Space.L, 1, -(D.Metrics.Panel.Header + 48 + 108)),
+                Layout = "List",
+                Padding = D.Space.S,
+                Parent = ranchPanel,
+        }) :: ScrollingFrame
+
         local equipBest = UIComponents.Button({
                 Name = "EquipBest",
                 AnchorPoint = Vector2.new(0, 1),
                 Position = UDim2.new(0, D.Space.L, 1, -D.Space.M),
                 Size = UDim2.new(0, 176, 0, 42),
                 Text = "EQUIP BEST",
+                Icon = "check",
+                IconSize = 13,
                 Variant = "Primary",
                 Z = 3,
                 Parent = ranchPanel,
@@ -2005,7 +2580,7 @@ local function buildRanchPanel()
                 Name = "SellAll",
                 AnchorPoint = Vector2.new(1, 1),
                 Position = UDim2.new(1, -D.Space.L, 1, -D.Space.M),
-                Size = UDim2.new(0, 176, 0, 42),
+                Size = UDim2.new(0, 196, 0, 42),
                 Text = "TOUT VENDRE (60%)",
                 Variant = "Danger",
                 Z = 3,
@@ -2054,31 +2629,84 @@ local function renderRanchPanel(_stats: { [string]: any }, ranchState: { [string
                         child:Destroy()
                 end
         end
+        -- slot pips: real occupancy vs real capacity
+        for _, child in ipairs(ranchPips:GetChildren()) do
+                if child:IsA("GuiObject") then
+                        child:Destroy()
+                end
+        end
+        local slots = ranchState.Slots or 5
+        for i = 1, slots do
+                local occupied = i <= #ranchState.Animals
+                local pip = frame({
+                        Name = "Pip" .. tostring(i),
+                        Size = UDim2.new(0, 10, 0, 10),
+                        BackgroundColor3 = occupied and D.Color.Success or D.Color.Surface3,
+                        BackgroundTransparency = occupied and 0.15 or 0.5,
+                        BorderSizePixel = 0,
+                        ZIndex = 4,
+                        LayoutOrder = i,
+                        Parent = ranchPips,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(1, 0), Parent = pip })
+        end
+
+        local empty = #ranchState.Animals == 0
+        if empty then
+                UIComponents.EmptyState({
+                        Icon = "paw",
+                        Title = "Enclos vide",
+                        Hint = "Capture des animaux sauvages et rapporte-les ici pour des revenus passifs.",
+                        LayoutOrder = 1,
+                        Parent = ranchList,
+                })
+        end
         for index, animal in ipairs(ranchState.Animals) do
                 local rarity = tostring(animal.Rarity or "Commun")
                 local accent = D.Rarity[rarity]
                 if accent == nil then
                         accent = Util.RarityColor(rarity)
                 end
-                local card = UIComponents.Card({
+                local speciesDef = speciesByName(tostring(animal.Name or ""))
+                local shell = UIComponents.Card({
                         Name = "Animal",
-                        Height = 56,
+                        Height = 58,
                         Accent = accent,
+                        Icon = speciesDef ~= nil and "creature" or "paw",
+                        IconColor = accent,
                         LayoutOrder = index,
                         Parent = ranchList,
                 })
+                local card = shell.Root
+                -- creature mark with real species colors when it exists
+                if speciesDef ~= nil and shell.IconChip ~= nil then
+                        local chip = shell.IconChip :: Frame
+                        local holder = chip:FindFirstChild("Icon_creature")
+                        if holder ~= nil then
+                                holder:Destroy()
+                        end
+                        Icons.Creature(speciesDef, {
+                                Name = "Icon_creature",
+                                Parent = chip,
+                                Position = UDim2.new(0.5, 0, 0.5, 0),
+                                AnchorPoint = Vector2.new(0.5, 0.5),
+                                Size = 28,
+                                Color = speciesDef.Body or accent,
+                                ZIndex = 4,
+                        })
+                end
                 local nameText = (animal.Name or "?") .. " " .. (animal.Size or "")
                 local name = label({
                         Name = "Name",
-                        Position = UDim2.new(0, 14, 0, 4),
-                        Size = UDim2.new(1, -120, 0, 24),
+                        Position = UDim2.new(0, 0, 0, 4),
+                        Size = UDim2.new(1, 0, 0, 24),
                         BackgroundTransparency = 1,
                         Text = nameText,
                         TextColor3 = accent,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 })
                 UIComponents.ApplyFont(name, "Subhead")
                 local detailText = (animal.Material or "") .. "  -  " .. Util.Short(animal.Income or 0) .. " $/s"
@@ -2087,26 +2715,26 @@ local function renderRanchPanel(_stats: { [string]: any }, ranchState: { [string
                 end
                 local detail = label({
                         Name = "Detail",
-                        Position = UDim2.new(0, 14, 0, 30),
-                        Size = UDim2.new(1, -120, 0, 18),
+                        Position = UDim2.new(0, 0, 0, 30),
+                        Size = UDim2.new(1, 0, 0, 18),
                         BackgroundTransparency = 1,
                         Text = detailText,
                         TextColor3 = D.Color.TextMuted,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 })
                 UIComponents.ApplyFont(detail, "Micro")
                 local sell = UIComponents.Button({
                         Name = "Sell",
                         AnchorPoint = Vector2.new(1, 0.5),
-                        Position = UDim2.new(1, -8, 0.5, 0),
+                        Position = UDim2.new(1, 0, 0.5, 0),
                         Size = UDim2.new(0, 96, 0, 36),
                         Text = "VENDRE",
                         Variant = "Danger",
                         Z = 3,
-                        Parent = card,
+                        Parent = shell.Action,
                 })
                 sell.MouseButton1Click:Connect(function()
                         local rf = Services.RemoteService.Function(Config.Remotes.RF_RanchAction)
@@ -2151,6 +2779,30 @@ local function buildSliderRow(parent: Frame, position: UDim2, width: number, ini
                 Parent = row,
         })
         UIComponents.ApplyFont(sliderLabel, "Caption")
+        -- live percentage readout: the fill state reads as data, not decoration
+        local valueLabel = label({
+                Name = "Value",
+                AnchorPoint = Vector2.new(1, 0),
+                Position = UDim2.new(1, -22, 0, 0),
+                Size = UDim2.new(0, 44, 0, 16),
+                BackgroundTransparency = 1,
+                Text = tostring(math.floor(initialFraction * 100 + 0.5)) .. "%",
+                TextColor3 = D.Color.TextMuted,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 4,
+                Parent = row,
+        })
+        UIComponents.ApplyFont(valueLabel, "Caption")
+        valueLabel.Font = D.Font.Mono
+        Icons.Create("sound", {
+                Name = "SliderMark",
+                Parent = row,
+                Position = UDim2.new(1, -4, 0, 8),
+                AnchorPoint = Vector2.new(1, 0.5),
+                Size = 11,
+                Color = D.Color.TextMuted,
+                ZIndex = 4,
+        })
 
         local track = frame({
                 Name = "Track",
@@ -2200,6 +2852,7 @@ local function buildSliderRow(parent: Frame, position: UDim2, width: number, ini
                 local fraction = math.clamp((mouseX - absPos) / absWidth, 0, 1)
                 fill.Size = UDim2.new(fraction, 0, 1, 0)
                 thumb.Position = UDim2.new(fraction, 0, 0.5, 0)
+                valueLabel.Text = tostring(math.floor(fraction * 100 + 0.5)) .. "%"
                 onChange(fraction)
         end
         thumb.InputBegan:Connect(function(input)
@@ -2282,7 +2935,6 @@ local function buildToggleRow(parent: Frame, position: UDim2, titleText: string,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = knob })
 
-        local state = initial == true
         local function render()
                 if state then
                         sw.BackgroundColor3 = D.Color.Success
@@ -2321,12 +2973,19 @@ local function buildSettingsPanel()
         local shell = UIComponents.Panel({
                 Name = "SettingsPanel",
                 Title = "OPTIONS",
+                Subtitle = "Preferences locales au device",
+                Icon = "gear",
                 Size = UDim2.new(0, D.Metrics.Panel.SettingsWidth + 40, 0, D.Metrics.Panel.SettingsHeight + 60),
                 Position = UDim2.new(0.5, 0, 0.5, 0),
                 Parent = panelGui,
         })
         settingsPanel = shell.Root
 
+        local audioSection = UIComponents.SectionLabel({
+                Text = "AUDIO",
+                Position = UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 4),
+                Parent = settingsPanel,
+        })
         -- volume slider (SoundController master group)
         local initialVolume = 0.8
         if Services.SoundController ~= nil and Services.SoundController.GetMasterVolume ~= nil then
@@ -2337,21 +2996,27 @@ local function buildSettingsPanel()
                         initialVolume = math.clamp(value, 0, 1)
                 end
         end
-        buildSliderRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 10), D.Metrics.Panel.SettingsWidth, initialVolume, function(fraction)
+        buildSliderRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 24), D.Metrics.Panel.SettingsWidth, initialVolume, function(fraction)
                 if Services.SoundController ~= nil then
                         Services.SoundController.SetMasterVolume(fraction)
                 end
         end)
 
+        local comfortSection = UIComponents.SectionLabel({
+                Text = "CONFORT",
+                Position = UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 84),
+                Parent = settingsPanel,
+        })
+
         -- ambience toggle
-        buildToggleRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 70), "AMBIANCE SONORE", true, function(on)
+        buildToggleRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 110), "AMBIANCE SONORE", true, function(on)
                 if Services.SoundController ~= nil then
                         Services.SoundController.SetAmbience(on)
                 end
         end)
 
         -- reduced motion toggle (accessibility)
-        buildToggleRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 116), "ANIMATIONS REDUITES", false, function(on)
+        buildToggleRow(settingsPanel, UDim2.new(0, D.Space.L, 0, D.Metrics.Panel.Header + 156), "ANIMATIONS REDUITES", false, function(on)
                 DesignTokens.SetReducedMotion(on)
                 Motion.RefreshPresets()
         end)
@@ -2472,7 +3137,7 @@ local function applyStats(stats: { [string]: any })
         lastCash = stats.Cash
 
         cashTicker.Set(stats.Cash)
-        incomeLabel.Text = "+" .. Util.Short(stats.Income or 0) .. " $/s"
+        incomeTicker.Set(stats.Income or 0)
         local rebirths = stats.Rebirths or 0
         if type(rebirths) ~= "number" then
                 rebirths = 0
@@ -2586,7 +3251,9 @@ function UIController.Init(services: { [string]: any })
                 Name = "WaveHuntAlerts",
                 ResetOnSpawn = false,
                 IgnoreGuiInset = true,
-                DisplayOrder = D.Layer.Alerts,
+                DisplayOrder = D.Layer.HUD, -- celebrations sit WITH the HUD
+                -- layer: an open modal's backdrop dims them (they also queue
+                -- via the deferral so they never collide with panel surfaces)
                 Parent = player:WaitForChild("PlayerGui"),
         }) :: ScreenGui
         Responsive.Apply(hudGui)
@@ -2615,6 +3282,7 @@ function UIController.Init(services: { [string]: any })
                 Hotkey = "F",
                 Order = 1,
                 Accent = D.Color.Accent,
+                Icon = "coin",
                 OnToggle = function()
                         togglePanel("Shop")
                 end,
@@ -2625,6 +3293,7 @@ function UIController.Init(services: { [string]: any })
                 Hotkey = "R",
                 Order = 2,
                 Accent = D.Color.Success,
+                Icon = "ranch",
                 OnToggle = function()
                         togglePanel("Ranch")
                 end,
@@ -2635,6 +3304,7 @@ function UIController.Init(services: { [string]: any })
                 Hotkey = "O",
                 Order = 5,
                 Accent = D.Color.Info,
+                Icon = "gear",
                 OnToggle = function()
                         togglePanel("Settings")
                 end,
@@ -2728,5 +3398,3 @@ function UIController.Init(services: { [string]: any })
 end
 
 return UIController
-
-

@@ -23,6 +23,7 @@ local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
 local UIComponents = require(Modules:WaitForChild("UIComponents"))
+local Icons = require(Modules:WaitForChild("Icons"))
 local Responsive = require(Modules:WaitForChild("Responsive"))
 
 local D = DesignTokens
@@ -53,6 +54,7 @@ export type DockDef = {
         OnToggle: () -> (),
         Order: number?,
         Accent: Color3?,
+        Icon: string?,
 }
 
 export type DockEntry = {
@@ -70,7 +72,7 @@ function Dock.Init(services: { [string]: any })
                 Name = "WaveHuntDock",
                 ResetOnSpawn = false,
                 IgnoreGuiInset = true,
-                DisplayOrder = D.Layer.HUD + 1, -- above raw HUD, under panels
+                DisplayOrder = D.Layer.Panel, -- above raw HUD, under panels
                 Parent = player:WaitForChild("PlayerGui"),
         }) :: ScreenGui
         gui = screenGui
@@ -114,10 +116,12 @@ function Dock.Register(def: DockDef): DockEntry
 
         local accent = def.Accent or D.Color.Accent
         local order = def.Order or 10
+        local touch = Responsive.IsTouch()
+        local btnHeight = touch and D.Metrics.Dock.ButtonHeightTouch or D.Metrics.Dock.ButtonHeight
 
         local btn = UIComponents.Button({
                 Name = "Dock_" .. def.Key,
-                Size = UDim2.new(0, D.Metrics.Dock.ButtonWidth, 0, D.Metrics.Dock.ButtonHeight),
+                Size = UDim2.new(0, D.Metrics.Dock.ButtonWidth, 0, btnHeight),
                 Text = "",
                 Variant = "Secondary",
                 Z = 2,
@@ -137,14 +141,29 @@ function Dock.Register(def: DockDef): DockEntry
                 Parent = btn,
         })
 
+        -- entry glyph: the icon carries the identity, colorized by accent
+        local iconPad = 12
+        if def.Icon ~= nil then
+                Icons.Create(def.Icon, {
+                        Name = "EntryIcon",
+                        Parent = btn,
+                        Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Size = 14,
+                        Color = accent,
+                        ZIndex = 3,
+                })
+                iconPad = D.Space.M + 16 + D.Space.S
+        end
+
         local textWidthPad = 16
-        if def.Hotkey ~= nil then
+        if def.Hotkey ~= nil and not touch then
                 textWidthPad = 34
         end
         local text = label({
                 Name = "Text",
-                Size = UDim2.new(1, -textWidthPad, 1, 0),
-                Position = UDim2.new(0, 12, 0, 0),
+                Size = UDim2.new(1, -textWidthPad - iconPad, 1, 0),
+                Position = UDim2.new(0, iconPad, 0, 0),
                 BackgroundTransparency = 1,
                 Text = def.Label,
                 TextColor3 = D.Color.Text,
@@ -154,8 +173,8 @@ function Dock.Register(def: DockDef): DockEntry
         })
         UIComponents.ApplyFont(text, "Subhead")
 
-        -- keyboard hint chip (desktop convention; harmless on touch)
-        if def.Hotkey ~= nil then
+        -- keyboard hint chip (desktop convention; hidden on touch devices)
+        if def.Hotkey ~= nil and not touch then
                 local hint = label({
                         Name = "Hotkey",
                         AnchorPoint = Vector2.new(1, 0.5),
@@ -240,6 +259,18 @@ function Dock.SetOpen(key: string, isOpen: boolean)
         if isOpen then
                 entry.Button.BackgroundColor3 = D.Color.Primary
                 entry.Text.TextColor3 = Color3.new(1, 1, 1)
+                local icon = entry.Button:FindFirstChild("EntryIcon")
+                if icon ~= nil then
+                        local accent = entry.Def.Accent or D.Color.Accent
+                        for _, child in ipairs((icon :: Instance):GetChildren()) do
+                                if child:IsA("GuiObject") then
+                                        (child :: GuiObject).BackgroundColor3 = accent
+                                end
+                                if child:IsA("UIStroke") then
+                                        (child :: UIStroke).Color = accent
+                                end
+                        end
+                end
         else
                 UIComponents.StyleButton(entry.Button, "Secondary", true)
                 entry.Text.TextColor3 = D.Color.Text

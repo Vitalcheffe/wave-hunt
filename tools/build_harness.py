@@ -76,6 +76,7 @@ CLIENT_MODULES = [
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/DesignTokens.lua", "DesignTokens"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Motion.lua", "Motion"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/UIComponents.lua", "UIComponents"),
+    ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Icons.lua", "Icons"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Responsive.lua", "Responsive"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Dock.lua", "Dock"),
     ("src/StarterPlayer/StarterPlayerScripts/Client/Modules/Notifications.lua", "Notifications"),

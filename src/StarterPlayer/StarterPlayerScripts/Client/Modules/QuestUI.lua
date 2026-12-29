@@ -1,17 +1,18 @@
 --!strict
--- WAVE HUNT — QuestUI: retention hub (daily quests, achievements, daily bonus
--- streak, weekly codes). Builds its own ScreenGui (charcoal panels, brass gold
--- accents, Gotham, UICorner + subtle UIStroke — same conventions as UIController).
+-- WAVE HUNT — QuestUI v2: retention hub (daily quests, achievements, daily
+-- bonus streak, weekly codes), rebuilt on the design system v2.
 --
--- HUD button "QUETES" sits independently under the top-right HUD panel with a
--- red badge = claimable rewards (quests + achievements + today's streak bonus).
+--   - Panel shell with scroll glyph + live subtitle (claimable count)
+--   - TabBar v2 with per-tab icons: QUETES / SUCCES / BONUS / CODES
+--   - quest cards: scroll icon + progress bar with inline counter + reward
+--     chip + claim state (ready gold / locked dim / claimed success)
+--   - achievement cards with trophy identity
+--   - bonus streak: connected day path with potion markers, today highlighted
+--   - HUD button "QUETES" sits in the Dock with a red badge = claimable
+--     rewards (quests + achievements + today's streak bonus)
+--   - open state reported to UIController (world-FX suppression + deferred
+--     celebration alerts stay exact)
 -- The Q key is owned HERE (F = shop and R = ranch stay in UIController).
---
--- Wiring (Main.client.lua):
---   local QuestUI = require(Modules:WaitForChild("QuestUI"))
---   QuestUI.Init(Services)   -- builds the HUD button + panel
---   QuestUI.Start()          -- connects RE_QuestUpdated + the Q key
--- Public API: QuestUI.Toggle() / QuestUI.SetVisible(bool).
 --
 -- Data contract (docs/INTERFACES.md): RE_QuestUpdated payload
 -- { Date, Quests = { {Id, Desc, Goal, Progress, Complete, Claimed, Reward} },
@@ -31,6 +32,7 @@ local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
 local UIComponents = require(Modules:WaitForChild("UIComponents"))
+local Icons = require(Modules:WaitForChild("Icons"))
 local Responsive = require(Modules:WaitForChild("Responsive"))
 local Dock = require(Modules:WaitForChild("Dock"))
 
@@ -52,10 +54,11 @@ local THEME = Config.Theme
 local gui: ScreenGui
 local backdrop: Frame
 local panel: Frame
+local panelSubtitle: TextLabel
 local achList: ScrollingFrame
 local codeInput: TextBox
 
-local tabButtons: { { Button: TextButton, Key: string } } = {}
+local tabStrip: { [string]: any }
 local tabPages: { [string]: Frame } = {}
 local activeTab = "Quests"
 
@@ -77,10 +80,6 @@ end
 
 local function frame(props: { [string]: any }): Frame
         return mk("Frame", props) :: Frame
-end
-
-local function button(props: { [string]: any }): TextButton
-        return mk("TextButton", props) :: TextButton
 end
 
 local function notify(text: string, kind: string)
@@ -117,7 +116,9 @@ end
 
 local function clearChildren(container: Instance)
         for _, child in ipairs(container:GetChildren()) do
-                child:Destroy()
+                if child:IsA("GuiObject") then
+                        child:Destroy()
+                end
         end
 end
 
@@ -131,33 +132,12 @@ local function clearCards(scroll: ScrollingFrame)
 end
 
 local function pagePlaceholder(parent: Instance, text: string)
-        frame({
-                Name = "Placeholder",
-                Size = UDim2.new(1, 0, 0, 60),
-                BackgroundTransparency = 1,
+        UIComponents.EmptyState({
+                Icon = "scroll",
+                Title = text,
+                Hint = "",
                 Parent = parent,
         })
-        label({
-                Size = UDim2.new(1, 0, 1, 0),
-                BackgroundTransparency = 1,
-                Text = text,
-                TextColor3 = THEME.MutedText,
-                TextScaled = true,
-                Font = Enum.Font.GothamBold,
-                Parent = parent,
-        })
-end
-
--- Rounded track + green fill (design-system ProgressBar, animated fills)
-local function progressBar(props: { Parent: Instance, Position: UDim2, Size: UDim2, Ratio: number })
-        local bar = UIComponents.ProgressBar({
-                Position = props.Position,
-                Size = props.Size,
-                FillColor = D.Color.Primary,
-                Z = 3,
-                Parent = props.Parent,
-        })
-        bar.Fill.Size = UDim2.new(math.clamp(props.Ratio, 0, 1), 0, 1, 0)
 end
 
 -- state: "ready" (clickable gold), "claimed" (TERMINE), "locked" (grayed).
@@ -169,6 +149,8 @@ local function claimButton(props: { Parent: Instance, Position: UDim2, Size: UDi
                 Position = props.Position,
                 Size = props.Size,
                 Text = props.Text or "RECLAMER",
+                Icon = "coin",
+                IconSize = 12,
                 Variant = "Accent",
                 Z = 3,
                 Parent = props.Parent,
@@ -237,12 +219,12 @@ local function invokeClaim(kind: string, id: string?)
 end
 
 --------------------------------------------------------------------
--- Red badge on the HUD button: claimable quests + achievements + daily bonus
+-- Red badge on the dock entry: claimable quests + achievements + daily bonus
 --------------------------------------------------------------------
 
 local dockEntry: { [string]: any }? = nil
 
-local function updateBadge()
+local function claimableCount(): number
         local count = 0
         for _, quest in ipairs(lastQuests) do
                 if quest.Complete == true and quest.Claimed ~= true then
@@ -257,13 +239,25 @@ local function updateBadge()
         if not streakClaimedToday then
                 count += 1
         end
+        return count
+end
+
+local function updateBadge()
         if dockEntry ~= nil and dockEntry.SetBadge ~= nil then
-                dockEntry.SetBadge(count)
+                dockEntry.SetBadge(claimableCount())
+        end
+        if panelSubtitle ~= nil then
+                local n = claimableCount()
+                if n > 0 then
+                        panelSubtitle.Text = tostring(n) .. " recompense(s) prete(s)"
+                else
+                        panelSubtitle.Text = "Objectifs quotidiens et paliers"
+                end
         end
 end
 
 --------------------------------------------------------------------
--- Tab 1: QUETES DU JOUR (3 quests, progress bar + reward + claim)
+-- Tab 1: QUETES DU JOUR (3 quests, progress + reward + claim)
 --------------------------------------------------------------------
 
 local function renderQuestsPage(page: Frame)
@@ -276,7 +270,6 @@ local function renderQuestsPage(page: Frame)
                 pagePlaceholder(page, "Aucune quete du jour : reviens demain !")
                 return
         end
-        local y = 0
         for index, quest in ipairs(lastQuests) do
                 if index > Config.Quests.DailyCount then
                         break
@@ -293,70 +286,98 @@ local function renderQuestsPage(page: Frame)
                 if complete then
                         cardAccent = D.Color.Success
                 end
-                local card = UIComponents.Card({
+                local shell = UIComponents.Card({
                         Name = "QuestCard" .. tostring(index),
                         Size = UDim2.new(1, -12, 0, 112),
-                        Position = UDim2.new(0, 0, 0, y),
+                        Position = UDim2.new(0, 0, 0, (index - 1) * 120),
                         Accent = cardAccent,
+                        Icon = "scroll",
+                        IconColor = cardAccent,
+                        LayoutOrder = index,
                         Parent = page,
                 })
+                local card = shell.Root
+                local cardScale = Instance.new("UIScale")
+                cardScale.Name = "CardScale"
+                cardScale.Scale = 0.94
+                cardScale.Parent = card
+
                 local cardTitle = label({
-                        Size = UDim2.new(1, -160, 0, 24),
-                        Position = UDim2.new(0, 14, 0, 8),
+                        Size = UDim2.new(1, 0, 0, 24),
+                        Position = UDim2.new(0, 0, 0, 6),
                         BackgroundTransparency = 1,
                         Text = tostring(quest.Desc or "Quete"),
                         TextColor3 = D.Color.Text,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 })
                 UIComponents.ApplyFont(cardTitle, "Subhead")
-                local cardReward = label({
-                        Size = UDim2.new(1, -160, 0, 20),
-                        Position = UDim2.new(0, 14, 0, 34),
-                        BackgroundTransparency = 1,
-                        Text = "Recompense : " .. rewardText(quest.Reward),
-                        TextColor3 = D.Color.Accent,
-                        TextXAlignment = Enum.TextXAlignment.Left,
-                        TextTruncate = Enum.TextTruncate.AtEnd,
-                        ZIndex = 3,
-                        Parent = card,
+
+                -- reward chip (real reward value)
+                UIComponents.Chip({
+                        Name = "RewardChip",
+                        Text = rewardText(quest.Reward),
+                        BackgroundColor = D.Color.Surface3,
+                        TextColor = D.Color.Accent,
+                        Position = UDim2.new(0, 0, 0, 32),
+                        Z = 3,
+                        Parent = shell.Content,
                 })
-                UIComponents.ApplyFont(cardReward, "Caption")
+
                 local goal = tonumber(quest.Goal) or 1
                 local progress = tonumber(quest.Progress) or 0
                 local ratio = 0
                 if goal > 0 then
                         ratio = progress / goal
                 end
-                progressBar({
-                        Parent = card,
-                        Position = UDim2.new(0, 10, 0, 72),
-                        Size = UDim2.new(0, 300, 0, 14),
-                        Ratio = ratio,
+                local bar = UIComponents.ProgressBar({
+                        Position = UDim2.new(0, 0, 1, -26),
+                        Size = UDim2.new(1, -130, 0, 14),
+                        FillColor = complete and D.Color.Success or D.Color.Primary,
+                        Z = 3,
+                        Parent = shell.Content,
                 })
-                label({
-                        Size = UDim2.new(0, 120, 0, 14),
-                        Position = UDim2.new(0, 318, 0, 72),
+                bar.Fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
+                local counter = label({
+                        Size = UDim2.new(0, 110, 0, 14),
+                        Position = UDim2.new(1, -118, 1, -26),
                         BackgroundTransparency = 1,
                         Text = tostring(progress) .. "/" .. tostring(goal),
                         TextColor3 = D.Color.TextMuted,
-                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextXAlignment = Enum.TextXAlignment.Right,
                         ZIndex = 3,
-                        Parent = card,
-                }).Font = D.Font.Mono
+                        Parent = shell.Content,
+                })
+                UIComponents.ApplyFont(counter, "Caption")
+                counter.Font = D.Font.Mono
+
                 local questId = tostring(quest.Id or "")
                 claimButton({
-                        Parent = card,
-                        Position = UDim2.new(1, -10, 0.5, 0),
+                        Parent = shell.Action,
+                        Position = UDim2.new(1, 0, 0.5, 0),
                         Size = UDim2.new(0, 130, 0, 44),
                         State = state,
                         OnClick = function()
                                 invokeClaim("Quest", questId)
                         end,
                 })
-                y += 120
+        end
+        -- entrance stagger
+        local cards: { Instance } = {}
+        for _, child in ipairs(page:GetChildren()) do
+                if child:IsA("GuiObject") and string.sub(child.Name, 1, 9) == "QuestCard" then
+                        table.insert(cards, child)
+                end
+        end
+        if #cards > 0 then
+                Motion.Stagger(cards, function(card: Instance)
+                        local scale = card:FindFirstChild("CardScale") :: UIScale?
+                        if scale ~= nil then
+                                Motion.Play(scale :: Instance, { Scale = 1 }, "Pop", "CardIn")
+                        end
+                end)
         end
 end
 
@@ -399,35 +420,37 @@ local function renderAchievementsPage()
                 if claimed then
                         achAccent = D.Color.Success
                 end
-                local card = UIComponents.Card({
+                local shell = UIComponents.Card({
                         Name = "AchievementCard" .. tostring(index),
                         Size = UDim2.new(1, -8, 0, 64),
                         Accent = achAccent,
+                        Icon = "trophy",
+                        IconColor = achAccent,
                         LayoutOrder = index,
                         Parent = achList,
                 })
                 local achTitle = label({
-                        Size = UDim2.new(1, -140, 0, 22),
-                        Position = UDim2.new(0, 14, 0, 6),
+                        Size = UDim2.new(1, 0, 0, 22),
+                        Position = UDim2.new(0, 0, 0, 6),
                         BackgroundTransparency = 1,
                         Text = tostring(achievement.Name or "Succes"),
                         TextColor3 = D.Color.Text,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 })
                 UIComponents.ApplyFont(achTitle, "Subhead")
                 local achReward = label({
-                        Size = UDim2.new(1, -140, 0, 16),
-                        Position = UDim2.new(0, 14, 0, 28),
+                        Size = UDim2.new(1, 0, 0, 16),
+                        Position = UDim2.new(0, 0, 0, 28),
                         BackgroundTransparency = 1,
                         Text = "Recompense : " .. rewardText(achievement.Reward),
                         TextColor3 = D.Color.Accent,
                         TextXAlignment = Enum.TextXAlignment.Left,
                         TextTruncate = Enum.TextTruncate.AtEnd,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 })
                 UIComponents.ApplyFont(achReward, "Caption")
                 local goal = tonumber(achievement.Goal) or 1
@@ -436,26 +459,28 @@ local function renderAchievementsPage()
                 if goal > 0 then
                         ratio = progress / goal
                 end
-                progressBar({
-                        Parent = card,
-                        Position = UDim2.new(0, 10, 0, 48),
-                        Size = UDim2.new(0, 200, 0, 10),
-                        Ratio = ratio,
+                local bar = UIComponents.ProgressBar({
+                        Position = UDim2.new(0, 0, 1, -14),
+                        Size = UDim2.new(1, -170, 0, 10),
+                        FillColor = complete and D.Color.Success or D.Color.Primary,
+                        Z = 3,
+                        Parent = shell.Content,
                 })
+                bar.Fill.Size = UDim2.new(math.clamp(ratio, 0, 1), 0, 1, 0)
                 label({
-                        Size = UDim2.new(0, 120, 0, 10),
-                        Position = UDim2.new(0, 218, 0, 48),
+                        Size = UDim2.new(0, 100, 0, 10),
+                        Position = UDim2.new(1, -160, 1, -14),
                         BackgroundTransparency = 1,
                         Text = tostring(progress) .. "/" .. tostring(goal),
                         TextColor3 = D.Color.TextMuted,
-                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextXAlignment = Enum.TextXAlignment.Right,
                         ZIndex = 3,
-                        Parent = card,
+                        Parent = shell.Content,
                 }).Font = D.Font.Mono
                 local achievementId = tostring(achievement.Id or "")
                 claimButton({
-                        Parent = card,
-                        Position = UDim2.new(1, -10, 0.5, 0),
+                        Parent = shell.Action,
+                        Position = UDim2.new(1, 0, 0.5, 0),
                         Size = UDim2.new(0, 110, 0, 42),
                         State = state,
                         OnClick = function()
@@ -468,7 +493,7 @@ local function renderAchievementsPage()
 end
 
 --------------------------------------------------------------------
--- Tab 3: BONUS QUOTIDIEN — 7 streak tokens + today's claim
+-- Tab 3: BONUS QUOTIDIEN — connected streak path + today's claim
 --------------------------------------------------------------------
 
 local function renderBonusPage(page: Frame)
@@ -477,39 +502,51 @@ local function renderBonusPage(page: Frame)
                 pagePlaceholder(page, "Connexion au serveur...")
                 return
         end
-        label({
+        local header = label({
                 Size = UDim2.new(1, -16, 0, 24),
                 Position = UDim2.new(0, 8, 0, 4),
                 BackgroundTransparency = 1,
                 Text = "Serie : " .. tostring(streakCount) .. " jour(s)   |   Bonus du jour : " .. Util.Short(streakNextReward) .. " $",
-                TextColor3 = THEME.PanelText,
+                TextColor3 = D.Color.Text,
                 TextScaled = true,
                 Font = Enum.Font.GothamBold,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 Parent = page,
         })
         local cap = Config.Retention.StreakCap
+        -- connected streak path: day tokens joined by segment rails
         for day = 1, cap do
                 local amount = Config.Retention.StreakBase * (Config.Retention.StreakGrowth ^ (day - 1))
                 local filled = day <= streakCount
-                local tokenColor = Color3.fromRGB(45, 48, 52)
-                local dayColor = THEME.Accent
-                local amountColor = THEME.MutedText
+                local isToday = day == streakCount + 1 and not streakClaimedToday
+                local tokenColor = D.Color.Surface2
+                local dayColor = D.Color.Text
+                local amountColor = D.Color.TextMuted
                 if filled then
-                        tokenColor = THEME.Accent
-                        dayColor = THEME.Background
-                        amountColor = THEME.Background
+                        tokenColor = D.Color.Accent
+                        dayColor = D.Color.TextOnAccent
+                        amountColor = D.Color.TextOnAccent
+                elseif isToday then
+                        tokenColor = D.Color.Surface3
+                        dayColor = D.Color.Accent
                 end
                 local token = frame({
                         Name = "Token" .. tostring(day),
                         Position = UDim2.new((day - 1) / cap, 4, 0, 36),
                         Size = UDim2.new(1 / cap, -8, 0, 92),
                         BackgroundColor3 = tokenColor,
+                        BackgroundTransparency = filled and 0 or 0.25,
+                        BorderSizePixel = 0,
                         Parent = page,
                 })
-                mk("UICorner", { CornerRadius = UDim.new(0, 8), Parent = token })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = token })
                 if not filled then
-                        mk("UIStroke", { Color = THEME.AccentDark, Thickness = 1, Transparency = 0.6, Parent = token })
+                        mk("UIStroke", {
+                                Color = isToday and D.Color.Accent or D.Color.AccentDark,
+                                Thickness = isToday and D.Stroke.Standard or D.Stroke.Hairline,
+                                Transparency = isToday and 0.25 or 0.6,
+                                Parent = token,
+                        })
                 end
                 label({
                         Size = UDim2.new(1, -8, 0, 18),
@@ -532,16 +569,47 @@ local function renderBonusPage(page: Frame)
                         Parent = token,
                 })
                 if day >= Config.Retention.StreakPotionAt then
-                        label({
-                                Size = UDim2.new(1, -8, 0, 14),
-                                Position = UDim2.new(0, 4, 0, 60),
+                        local potionRow = frame({
+                                Name = "PotionMark",
+                                Position = UDim2.new(0, 4, 0, 58),
+                                Size = UDim2.new(1, -8, 0, 16),
                                 BackgroundTransparency = 1,
-                                Text = "POTION",
-                                TextColor3 = dayColor,
-                                TextScaled = true,
-                                Font = Enum.Font.GothamBold,
                                 Parent = token,
                         })
+                        Icons.Create("potion", {
+                                Parent = potionRow,
+                                Position = UDim2.new(0.5, 22, 0.5, 0),
+                                AnchorPoint = Vector2.new(1, 0.5),
+                                Size = 10,
+                                Color = filled and dayColor or D.Color.TextMuted,
+                                ZIndex = 3,
+                        })
+                        local potionText = label({
+                                Size = UDim2.new(1, -8, 0, 14),
+                                Position = UDim2.new(0, 4, 0, 1),
+                                BackgroundTransparency = 1,
+                                Text = "POTION",
+                                TextColor3 = filled and dayColor or D.Color.TextMuted,
+                                TextScaled = true,
+                                Font = Enum.Font.GothamBold,
+                                Parent = potionRow,
+                        })
+                        potionText.TextXAlignment = Enum.TextXAlignment.Right
+                end
+                -- connector segment between tokens
+                if day < cap then
+                        local connector = frame({
+                                Name = "Link" .. tostring(day),
+                                AnchorPoint = Vector2.new(0, 0.5),
+                                Position = UDim2.new(day / cap, 0, 0, 82),
+                                Size = UDim2.new(1 / cap, 0, 0, 3),
+                                BackgroundColor3 = day < streakCount and D.Color.Accent or D.Color.Surface3,
+                                BackgroundTransparency = day < streakCount and 0.3 or 0.6,
+                                BorderSizePixel = 0,
+                                ZIndex = 2,
+                                Parent = page,
+                        })
+                        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = connector })
                 end
         end
         local status = label({
@@ -550,7 +618,7 @@ local function renderBonusPage(page: Frame)
                 Position = UDim2.new(0, 8, 0, 144),
                 BackgroundTransparency = 1,
                 Text = "",
-                TextColor3 = THEME.Accent,
+                TextColor3 = D.Color.Accent,
                 TextScaled = true,
                 Font = Enum.Font.GothamBold,
                 Parent = page,
@@ -561,10 +629,10 @@ local function renderBonusPage(page: Frame)
         end
         if streakClaimedToday then
                 status.Text = "Reviens demain pour x2 !"
-                status.TextColor3 = THEME.MutedText
+                status.TextColor3 = D.Color.TextMuted
         else
                 status.Text = "Bonus d'aujourd'hui pret : " .. Util.Short(streakNextReward) .. " $"
-                status.TextColor3 = THEME.Accent
+                status.TextColor3 = D.Color.Accent
         end
         claimButton({
                 Parent = page,
@@ -580,7 +648,7 @@ local function renderBonusPage(page: Frame)
 end
 
 --------------------------------------------------------------------
--- Tab dispatch + tab visuals
+-- Tab dispatch
 --------------------------------------------------------------------
 
 local function renderTab()
@@ -596,13 +664,6 @@ end
 
 local function switchTab(key: string)
         activeTab = key
-        for _, entry in ipairs(tabButtons) do
-                if entry.Key == activeTab then
-                        entry.Button.BackgroundColor3 = THEME.Primary
-                else
-                        entry.Button.BackgroundColor3 = Color3.fromRGB(45, 48, 52)
-                end
-        end
         for pageKey, page in pairs(tabPages) do
                 page.Visible = pageKey == activeTab
         end
@@ -654,12 +715,17 @@ local function submitCode()
 end
 
 local function buildCodesPage(page: Frame)
+        UIComponents.SectionLabel({
+                Text = "CODE HEBDOMADAIRE",
+                Position = UDim2.new(0, 8, 0, 8),
+                Parent = page,
+        })
         label({
                 Size = UDim2.new(1, -16, 0, 22),
-                Position = UDim2.new(0, 8, 0, 8),
+                Position = UDim2.new(0, 8, 0, 26),
                 BackgroundTransparency = 1,
-                Text = "Codes hebdo : recompenses en cash ou potion. Un essai par code.",
-                TextColor3 = THEME.MutedText,
+                Text = "Recompenses en cash ou potion. Un essai par code.",
+                TextColor3 = D.Color.TextMuted,
                 TextScaled = true,
                 Font = Enum.Font.Gotham,
                 TextXAlignment = Enum.TextXAlignment.Left,
@@ -668,7 +734,7 @@ local function buildCodesPage(page: Frame)
         local bar = frame({
                 Name = "CodeBar",
                 Size = UDim2.new(1, -16, 0, 44),
-                Position = UDim2.new(0, 8, 0, 40),
+                Position = UDim2.new(0, 8, 0, 56),
                 BackgroundTransparency = 1,
                 Parent = page,
         })
@@ -676,30 +742,32 @@ local function buildCodesPage(page: Frame)
                 Name = "CodeInput",
                 Size = UDim2.new(0.62, 0, 1, 0),
                 Position = UDim2.new(0, 0, 0, 0),
-                BackgroundColor3 = Color3.fromRGB(45, 48, 52),
+                BackgroundColor3 = D.Color.Surface2,
                 PlaceholderText = "ENTRE UN CODE",
                 Text = "",
-                TextColor3 = THEME.PanelText,
-                PlaceholderColor3 = THEME.MutedText,
-                TextSize = 16,
-                Font = Enum.Font.GothamBold,
+                TextColor3 = D.Color.Text,
+                PlaceholderColor3 = D.Color.TextFaint,
                 ClearTextOnFocus = false,
                 Parent = bar,
         }) :: TextBox
-        mk("UICorner", { CornerRadius = UDim.new(0, 6), Parent = codeInput })
-        local validate = button({
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = codeInput })
+        mk("UIStroke", {
+                Color = D.Color.Surface4,
+                Thickness = D.Stroke.Hairline,
+                Transparency = 0.4,
+                Parent = codeInput,
+        })
+        local validate = UIComponents.Button({
                 Name = "CodeValidate",
                 Size = UDim2.new(0.35, 0, 1, 0),
                 Position = UDim2.new(0.64, 0, 0, 0),
-                BackgroundColor3 = THEME.Accent,
                 Text = "VALIDER",
-                TextColor3 = THEME.Background,
-                TextScaled = true,
-                Font = Enum.Font.GothamBlack,
-                AutoButtonColor = true,
+                Icon = "code",
+                IconSize = 12,
+                Variant = "Primary",
+                Z = 4,
                 Parent = bar,
         })
-        mk("UICorner", { CornerRadius = UDim.new(0, 6), Parent = validate })
         validate.MouseButton1Click:Connect(submitCode)
         codeInput.FocusLost:Connect(function(enterPressed)
                 if enterPressed then
@@ -708,11 +776,11 @@ local function buildCodesPage(page: Frame)
         end)
         label({
                 Size = UDim2.new(1, -16, 0, 40),
-                Position = UDim2.new(0, 8, 0, 96),
+                Position = UDim2.new(0, 8, 0, 112),
                 BackgroundTransparency = 1,
                 Text = "Les codes changent chaque semaine. Reste a l'affut du serveur officiel !",
-                TextColor3 = THEME.MutedText,
-                TextScaled = true,
+                TextColor3 = D.Color.TextMuted,
+                TextWrapped = true,
                 Font = Enum.Font.Gotham,
                 TextXAlignment = Enum.TextXAlignment.Left,
                 Parent = page,
@@ -720,7 +788,7 @@ local function buildCodesPage(page: Frame)
 end
 
 --------------------------------------------------------------------
--- Build: HUD button + badge, panel shell, tabs, pages
+-- Build: panel shell, tabs, pages
 --------------------------------------------------------------------
 
 local function buildBackdropLayer()
@@ -748,87 +816,41 @@ local function buildBackdropLayer()
 end
 
 local function buildPanel()
-        panel = frame({
+        local shell = UIComponents.Panel({
                 Name = "QuestPanel",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Title = "QUETES & BONUS",
+                Subtitle = "Objectifs quotidiens et paliers",
+                Icon = "scroll",
                 Size = UDim2.new(0, 640, 0, 520),
-                BackgroundColor3 = THEME.Background,
-                BackgroundTransparency = 0.05,
-                Visible = false,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
                 Parent = gui,
         })
-        mk("UICorner", { CornerRadius = UDim.new(0, 12), Parent = panel })
-        mk("UIStroke", { Color = THEME.Accent, Thickness = 2, Transparency = 0.2, Parent = panel })
-        -- panel scale for the shared Motion.EnterPanel/ExitPanel pop
-        mk("UIScale", { Name = "PanelScale", Scale = 1, Parent = panel })
-
-        label({
-                Size = UDim2.new(1, -90, 0, 30),
-                Position = UDim2.new(0, 8, 0, 6),
-                BackgroundTransparency = 1,
-                Text = "QUETES & BONUS",
-                TextColor3 = THEME.Accent,
-                TextScaled = true,
-                Font = Enum.Font.GothamBlack,
-                Parent = panel,
-        })
-        local close = button({
-                Name = "Close",
-                AnchorPoint = Vector2.new(1, 0),
-                Position = UDim2.new(1, -8, 0, 6),
-                Size = UDim2.new(0, 30, 0, 30),
-                BackgroundColor3 = Color3.fromRGB(45, 48, 52),
-                Text = "X",
-                TextColor3 = THEME.PanelText,
-                TextScaled = true,
-                Font = Enum.Font.GothamBlack,
-                AutoButtonColor = true,
-                Parent = panel,
-        })
-        mk("UICorner", { CornerRadius = UDim.new(0, 6), Parent = close })
-        close.MouseButton1Click:Connect(function()
+        panel = shell.Root
+        panelSubtitle = shell.Subtitle
+        shell.Close.MouseButton1Click:Connect(function()
                 QuestUI.SetVisible(false)
         end)
+        mk("UIScale", { Name = "PanelScale", Scale = 1, Parent = panel })
 
-        -- tab row (same recipe as the shop tabs)
-        local tabBar = frame({
+        tabStrip = UIComponents.TabBar({
                 Name = "Tabs",
                 Size = UDim2.new(1, -16, 0, 36),
-                Position = UDim2.new(0, 8, 0, 42),
-                BackgroundTransparency = 1,
+                Position = UDim2.new(0, 8, 0, D.Metrics.Panel.Header + 2),
+                Tabs = {
+                        { Key = "Quests", Text = "QUETES", Icon = "scroll" },
+                        { Key = "Achievements", Text = "SUCCES", Icon = "trophy" },
+                        { Key = "Bonus", Text = "BONUS", Icon = "coin" },
+                        { Key = "Codes", Text = "CODES", Icon = "code" },
+                },
+                OnSelect = switchTab,
                 Parent = panel,
         })
-        local tabs = {
-                { Key = "Quests", Text = "QUETES" },
-                { Key = "Achievements", Text = "SUCCES" },
-                { Key = "Bonus", Text = "BONUS" },
-                { Key = "Codes", Text = "CODES" },
-        }
-        for i, tab in ipairs(tabs) do
-                local b = button({
-                        Size = UDim2.new(1 / #tabs, -4, 1, 0),
-                        Position = UDim2.new((i - 1) / #tabs, 4, 0, 0),
-                        BackgroundColor3 = Color3.fromRGB(45, 48, 52),
-                        Text = tab.Text,
-                        TextColor3 = THEME.PanelText,
-                        TextScaled = true,
-                        Font = Enum.Font.GothamBold,
-                        AutoButtonColor = true,
-                        Parent = tabBar,
-                })
-                mk("UICorner", { CornerRadius = UDim.new(0, 6), Parent = b })
-                table.insert(tabButtons, { Button = b, Key = tab.Key })
-                b.MouseButton1Click:Connect(function()
-                        switchTab(tab.Key)
-                end)
-        end
 
         -- page 1: daily quests
         local questsPage = frame({
                 Name = "QuestsPage",
-                Size = UDim2.new(1, -16, 1, -96),
-                Position = UDim2.new(0, 8, 0, 88),
+                Size = UDim2.new(1, -16, 1, -100),
+                Position = UDim2.new(0, 8, 0, D.Metrics.Panel.Header + 44),
                 BackgroundTransparency = 1,
                 Visible = true,
                 Parent = panel,
@@ -838,10 +860,11 @@ local function buildPanel()
         -- page 2: achievements (scrolling)
         achList = mk("ScrollingFrame", {
                 Name = "AchievementsPage",
-                Size = UDim2.new(1, -16, 1, -96),
-                Position = UDim2.new(0, 8, 0, 88),
+                Size = UDim2.new(1, -16, 1, -100),
+                Position = UDim2.new(0, 8, 0, D.Metrics.Panel.Header + 44),
                 BackgroundTransparency = 1,
                 ScrollBarThickness = 4,
+                ScrollBarImageColor3 = D.Color.AccentDark,
                 CanvasSize = UDim2.new(0, 0, 0, 0),
                 BorderSizePixel = 0,
                 Visible = false,
@@ -857,8 +880,8 @@ local function buildPanel()
         -- page 3: daily bonus
         local bonusPage = frame({
                 Name = "BonusPage",
-                Size = UDim2.new(1, -16, 1, -96),
-                Position = UDim2.new(0, 8, 0, 88),
+                Size = UDim2.new(1, -16, 1, -100),
+                Position = UDim2.new(0, 8, 0, D.Metrics.Panel.Header + 44),
                 BackgroundTransparency = 1,
                 Visible = false,
                 Parent = panel,
@@ -868,8 +891,8 @@ local function buildPanel()
         -- page 4: codes (static)
         local codesPage = frame({
                 Name = "CodesPage",
-                Size = UDim2.new(1, -16, 1, -96),
-                Position = UDim2.new(0, 8, 0, 88),
+                Size = UDim2.new(1, -16, 1, -100),
+                Position = UDim2.new(0, 8, 0, D.Metrics.Panel.Header + 44),
                 BackgroundTransparency = 1,
                 Visible = false,
                 Parent = panel,
@@ -879,7 +902,7 @@ local function buildPanel()
 end
 
 --------------------------------------------------------------------
--- Build: panel shell, tabs, pages
+-- Open / close
 --------------------------------------------------------------------
 
 function QuestUI.SetVisible(value: boolean)
@@ -891,6 +914,12 @@ function QuestUI.SetVisible(value: boolean)
                 return
         end
         Dock.SetOpen("Quests", target)
+        -- report open state so UIController suppression stays exact
+        if Services.UIController ~= nil and Services.UIController.OnExternalPanel ~= nil then
+                pcall(function()
+                        Services.UIController.OnExternalPanel(target)
+                end)
+        end
         if target then
                 -- cross-family exclusivity: close any open shop-family panel
                 if Services.UIController ~= nil then
@@ -941,6 +970,7 @@ function QuestUI.Init(services: { [string]: any })
                 Hotkey = "Q",
                 Order = 3,
                 Accent = D.Color.Accent,
+                Icon = "scroll",
                 OnToggle = function()
                         QuestUI.Toggle()
                 end,

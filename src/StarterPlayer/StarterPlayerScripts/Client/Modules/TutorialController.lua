@@ -16,6 +16,7 @@ local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
 local UIComponents = require(Modules:WaitForChild("UIComponents"))
+local Icons = require(Modules:WaitForChild("Icons"))
 local Responsive = require(Modules:WaitForChild("Responsive"))
 
 local D = DesignTokens
@@ -84,8 +85,8 @@ local function buildGui()
 
         titleLabel = Util.Make("TextLabel", {
                 Name = "Title",
-                Position = UDim2.new(0, D.Space.L, 0, 10),
-                Size = UDim2.new(1, -140, 0, 22),
+                Position = UDim2.new(0, D.Space.L + 44, 0, 10),
+                Size = UDim2.new(1, -184, 0, 22),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Accent,
@@ -95,6 +96,36 @@ local function buildGui()
         local title = titleLabel :: TextLabel
         UIComponents.ApplyFont(title, "Subhead")
         title.Font = D.Font.Display
+        -- step identity glyph (target mark) at the card's left column
+        local stepChip = Util.Make("Frame", {
+                Name = "StepChip",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                Size = UDim2.new(0, 36, 0, 36),
+                BackgroundColor3 = D.Color.Accent,
+                BackgroundTransparency = 0.86,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = card,
+        })
+        Util.Make("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = stepChip })
+        local stepIcon = Util.Make("TextLabel", {
+                Name = "StepIcon",
+                Size = UDim2.new(1, 0, 1, 0),
+                BackgroundTransparency = 1,
+                Text = "",
+                ZIndex = 4,
+                Parent = stepChip,
+        })
+        Icons.Create("crosshair", {
+                Name = "StepMark",
+                Parent = stepIcon,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = 18,
+                Color = D.Color.Accent,
+                ZIndex = 4,
+        })
 
         progressLabel = Util.Make("TextLabel", {
                 Name = "Progress",
@@ -111,8 +142,8 @@ local function buildGui()
 
         descLabel = Util.Make("TextLabel", {
                 Name = "Desc",
-                Position = UDim2.new(0, D.Space.L, 0, 34),
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 46),
+                Position = UDim2.new(0, D.Space.L + 44, 0, 34),
+                Size = UDim2.new(1, -2 * D.Space.L - 44, 0, 46),
                 BackgroundTransparency = 1,
                 Text = "",
                 TextColor3 = D.Color.Text,
@@ -272,6 +303,11 @@ local function showCard(titleText: string, descText: string, progressText: strin
         frame.Visible = true
         renderDots(index)
         startChevronPulse()
+        -- lane discipline: the card owns the band above the weapon bar, so
+        -- the toast stack reserves the space ABOVE the card (never overlaps)
+        if Services.Notifications ~= nil then
+                Services.Notifications.SetReservedBottom(104 + CARD_HEIGHT + 10)
+        end
 end
 
 local function fadeOutCard()
@@ -295,6 +331,10 @@ local function fadeOutCard()
         end
         if frame == nil or edge == nil or title == nil or desc == nil or progress == nil then
                 return
+        end
+        -- lane release: the toast stack returns to its home above the weapon bar
+        if Services.Notifications ~= nil then
+                Services.Notifications.SetReservedBottom(nil)
         end
         Motion.Play(frame :: Instance, { BackgroundTransparency = 1 }, "Exit", "CardFade")
         Motion.Play(edge :: Instance, { Transparency = 1 }, "Exit", "CardFade")

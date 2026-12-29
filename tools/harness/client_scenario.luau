@@ -96,7 +96,7 @@ end
 ----------------------------------------------------------------------
 
 local CLIENT_NAMES = {
-        "DesignTokens", "Motion", "UIComponents", "Responsive", "Dock",
+        "DesignTokens", "Motion", "UIComponents", "Icons", "Responsive", "Dock",
         "Notifications", "SoundController", "CameraController",
         "InputController", "CrosshairFX", "UIController", "DiceFXController",
         "QuestUI", "CodexUI", "TutorialController",
@@ -354,7 +354,8 @@ local waveText = wavePill:FindFirstChild("Text")
 
 waveRemote.OnClientEvent:Fire({ Phase = "Warning", Type = "Mega", Countdown = 5 })
 Mock.run(0.1)
-check("warning text escalated", tostring(waveText.Text):find("MEGA") ~= nil and tostring(waveText.Text):find("5") ~= nil, tostring(waveText.Text))
+local waveCount = wavePill:FindFirstChild("Countdown")
+check("warning text escalated", tostring(waveText.Text):find("MEGA") ~= nil and waveCount ~= nil and tostring(waveCount.Text):find("5") ~= nil, tostring(waveText.Text) .. " / " .. tostring(waveCount and waveCount.Text))
 
 waveRemote.OnClientEvent:Fire({ Phase = "Sweep", Type = "Mega", Countdown = 0 })
 Mock.run(0.1)
@@ -459,6 +460,7 @@ Mock.run(0.5)
 local shopPanel = panelsGui:FindFirstChild("ShopPanel")
 check("shop panel opens on F", shopPanel.Visible == true)
 check("shop panel has backdrop", panelsGui:FindFirstChild("Backdrop").Visible == true)
+check("HUD cluster stands down behind a modal", hud.Enabled == false)
 
 local shopCards = 0
 for _, child in ipairs(shopPanel:FindFirstChild("Content"):GetChildren()) do
@@ -482,6 +484,7 @@ check("settings has volume slider", settingsPanel:FindFirstChild("SliderRow") ~=
 pressKey(Mock.Enum.KeyCode.Escape)
 Mock.run(0.5)
 check("escape closes the active panel", settingsPanel.Visible == false)
+check("HUD cluster returns when panels close", hud.Enabled == true)
 
 ----------------------------------------------------------------------
 -- SCENARIO C9 — codex renders real bestiary data
@@ -562,7 +565,12 @@ check("opening quests closes the shop panel", panelsGui:FindFirstChild("ShopPane
 Notifications.Show("Recompense recuperee : +500 $", "success")
 Mock.run(0.2)
 local notifGui = gui("WaveHuntNotifications")
-check("toast rendered", notifGui:FindFirstChild("List"):FindFirstChild("Toast_1") ~= nil)
+-- while a modal owns the screen the toast pauses in the queue (never overlaps)
+check("toast queues behind the open quest hub", notifGui:FindFirstChild("List"):FindFirstChild("Toast_1") == nil)
+
+pressKey(Mock.Enum.KeyCode.Q) -- close the quest hub -> the queue drains
+Mock.run(0.5)
+check("toast drains when panels close", notifGui:FindFirstChild("List"):FindFirstChild("Toast_1") ~= nil)
 
 ----------------------------------------------------------------------
 -- SCENARIO C11 — tutorial card + confirm dialog

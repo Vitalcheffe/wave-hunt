@@ -1,27 +1,26 @@
 --!strict
--- WAVE HUNT — UIComponents: the reusable component factory. Every panel in
+-- WAVE HUNT — UIComponents v2: the reusable component factory. Every panel in
 -- the game is assembled from these primitives, all styled exclusively from
--- DesignTokens. Panels never set colors/radii/durations inline.
+-- DesignTokens (via the Icons library for iconography). Panels never set
+-- colors/radii/durations inline.
 --
--- Components:
---   UIComponents.Panel      — panel shell (header + optional tabs + body + footer)
---   UIComponents.Button     — TextButton with variants + full state handling
---   UIComponents.Card       — list card with accent rail + slots for content
---   UIComponents.ProgressBar— track + fill + optional label overlay
---   UIComponents.Badge      — small pill (counts, rarity chips)
---   UIComponents.Chip       — icon-ish text chip (zone, material, state)
---   UIComponents.EmptyState — icon + title + hint for empty lists
---   UIComponents.SectionLabel — small uppercase divider label
---   UIComponents.ListLayout — UIListLayout wrapper
---   UIComponents.HeaderBar  — panel header with title + close button
---   UIComponents.TabBar     — animated tab strip (sliding indicator)
---   UIComponents.Scroller   — ScrollingFrame wrapper with correct canvas sizing
---   UIComponents.Ticker     — animated counter label
---   UIComponents.StyleButton— instant restyle of a Button's variant state
+-- v2 upgrades (visual excellence wave):
+--   Panel      — real header BAND (icon chip + title + optional subtitle +
+--                 accent rule) + optional footer action bar + close button
+--   Button     — icon slot, hover lift state (desktop), auto-width option
+--   Card       — icon slot column + rarity rail + content + action structure
+--   TabBar     — icon+label tabs, sliding pill indicator, respects Name
+--   Chip/Badge — auto-width from estimated text metrics (no more clipped text)
+--   StatChip   — icon + value + label inline stat display
+--   EmptyState — icon-forward empty list placeholder
+--
+-- Components kept from v1 (API stable): ProgressBar, SectionLabel, Scroller,
+-- FitCanvas, Ticker, ListLayout, StyleButton, ApplyFont.
 
 local Modules = script.Parent
 local DesignTokens = require(Modules:WaitForChild("DesignTokens"))
 local Motion = require(Modules:WaitForChild("Motion"))
+local Icons = require(Modules:WaitForChild("Icons"))
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Util = require(Shared:WaitForChild("Util"))
 
@@ -39,7 +38,7 @@ local function frame(props: { [string]: any }): Frame
 end
 
 --------------------------------------------------------------------
--- Small shared helpers
+-- Typography (unchanged contract)
 --------------------------------------------------------------------
 
 local function applyFont(target: TextLabel | TextButton, role: string)
@@ -74,15 +73,16 @@ end
 UIComponents.ApplyFont = applyFont
 
 --------------------------------------------------------------------
--- Panel — the shell every modal panel uses
+-- Panel v2 — header band + body + optional footer
 --------------------------------------------------------------------
 
 -- UIComponents.Panel({
---   Name, Title, Size = UDim2, Position, Parent,
---   Layer = 2 (z baseline), AccentColor = tokens.Accent,
+--   Name, Title, Subtitle?, Icon? (Icons glyph name), AccentColor?,
+--   Size, Position, Parent, FooterHeight? (adds a footer bar), Z
 -- })
--- Returns { Root, Header, Body, Footer, Title }.
+-- Returns { Root, Header, Body, Footer?, Title, Close, PanelScale }.
 function UIComponents.Panel(props: { [string]: any }): { [string]: any }
+        local headerH = D.Metrics.Panel.Header
         local root = frame({
                 Name = props.Name or "Panel",
                 AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5),
@@ -114,59 +114,139 @@ function UIComponents.Panel(props: { [string]: any }): { [string]: any }
         scale.Name = "PanelScale"
         scale.Parent = root
 
-        -- header
+        -- header band: darker plate that reads as a real title bar
         local header = frame({
                 Name = "Header",
-                Size = UDim2.new(1, 0, 0, D.Metrics.Panel.Header),
-                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, headerH),
+                BackgroundColor3 = D.Color.Surface0,
+                BackgroundTransparency = 0.35,
+                BorderSizePixel = 0,
                 ZIndex = 3,
                 Parent = root,
         })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = header })
+        -- band underline
+        mk("Frame", {
+                Name = "BandRule",
+                AnchorPoint = Vector2.new(0, 1),
+                Position = UDim2.new(0, 0, 1, 0),
+                Size = UDim2.new(1, 0, 0, 1),
+                BackgroundColor3 = D.Color.Accent,
+                BackgroundTransparency = 0.55,
+                BorderSizePixel = 0,
+                ZIndex = 4,
+                Parent = header,
+        })
+
+        -- icon chip (identity of the panel)
+        local iconX = D.Space.M
+        if props.Icon ~= nil then
+                local chip = frame({
+                        Name = "IconChip",
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                        Size = UDim2.new(0, 30, 0, 30),
+                        BackgroundColor3 = D.Color.Accent,
+                        BackgroundTransparency = 0.86,
+                        BorderSizePixel = 0,
+                        ZIndex = 4,
+                        Parent = header,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.S), Parent = chip })
+                Icons.Create(props.Icon, {
+                        Parent = chip,
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Size = 18,
+                        Color = D.Color.Accent,
+                        ZIndex = 5,
+                })
+                iconX = D.Space.M + 30 + D.Space.S
+        end
+
         local title = label({
                 Name = "Title",
-                Size = UDim2.new(1, -60, 1, 0),
-                Position = UDim2.new(0, D.Space.L, 0, 0),
+                Size = UDim2.new(1, -60 - iconX, 0, props.Subtitle ~= nil and 24 or headerH - 12),
+                Position = UDim2.new(0, iconX, 0, props.Subtitle ~= nil and 5 or 6),
                 BackgroundTransparency = 1,
                 Text = props.Title or "PANEL",
                 TextColor3 = D.Color.Accent,
                 TextXAlignment = Enum.TextXAlignment.Left,
-                ZIndex = 3,
+                ZIndex = 4,
                 Parent = header,
         })
         applyFont(title, "Title")
-        -- accent underline under the header
-        mk("Frame", {
-                Name = "HeaderRule",
-                Size = UDim2.new(1, -2 * D.Space.L, 0, 2),
-                Position = UDim2.new(0, D.Space.L, 1, -1),
-                BackgroundColor3 = D.Color.Accent,
-                BorderSizePixel = 0,
-                BackgroundTransparency = 0.45,
-                ZIndex = 3,
-                Parent = header,
-        })
+        local subtitle
+        if props.Subtitle ~= nil then
+                subtitle = label({
+                        Name = "Subtitle",
+                        Size = UDim2.new(1, -60 - iconX, 0, 16),
+                        Position = UDim2.new(0, iconX, 0, 28),
+                        BackgroundTransparency = 1,
+                        Text = props.Subtitle,
+                        TextColor3 = D.Color.TextMuted,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        TextTruncate = Enum.TextTruncate.AtEnd,
+                        ZIndex = 4,
+                        Parent = header,
+                })
+                applyFont(subtitle, "Micro")
+        end
+
         local close = UIComponents.Button({
                 Name = "Close",
                 AnchorPoint = Vector2.new(1, 0.5),
                 Position = UDim2.new(1, -D.Space.S, 0.5, 0),
-                Size = UDim2.new(0, 34, 0, 30),
-                Text = "X",
+                Size = UDim2.new(0, 36, 0, 30),
+                Text = "",
+                Icon = "close",
+                IconSize = 16,
+                IconColor = D.Color.Text,
                 Variant = "Ghost",
-                Z = 3,
+                Z = 5,
                 Parent = header,
         })
+
+        local footer
+        if props.FooterHeight ~= nil then
+                footer = frame({
+                        Name = "Footer",
+                        AnchorPoint = Vector2.new(0, 1),
+                        Position = UDim2.new(0, 0, 1, 0),
+                        Size = UDim2.new(1, 0, 0, props.FooterHeight),
+                        BackgroundColor3 = D.Color.Surface0,
+                        BackgroundTransparency = 0.5,
+                        BorderSizePixel = 0,
+                        ZIndex = 3,
+                        Parent = root,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = footer })
+                mk("Frame", {
+                        Name = "FooterRule",
+                        AnchorPoint = Vector2.new(0, 0),
+                        Position = UDim2.new(0, D.Space.L, 0, 0),
+                        Size = UDim2.new(1, -2 * D.Space.L, 0, 1),
+                        BackgroundColor3 = D.Color.Accent,
+                        BackgroundTransparency = 0.6,
+                        BorderSizePixel = 0,
+                        ZIndex = 4,
+                        Parent = footer,
+                })
+        end
 
         return {
                 Root = root,
                 Header = header,
+                Footer = footer,
                 Title = title,
+                Subtitle = subtitle,
                 Close = close,
                 PanelScale = scale,
         }
 end
 
 --------------------------------------------------------------------
--- Button — variants with full state handling
+-- Button v2 — variants, icon slot, hover, auto-width
 --------------------------------------------------------------------
 
 -- Variants:
@@ -175,27 +255,83 @@ end
 --   Secondary — raised charcoal (most actions)
 --   Danger    — destructive (sell, tout vendre)
 --   Ghost     — borderless quiet (close, tabs inactive, chips)
--- States: idle / hover(raise) / press(scale+veil via Motion.Press) /
---         disabled (dim + no click)
+-- States: idle / hover(raise+lift) / press(scale+veil via Motion.Press) /
+--         disabled (dim + no click + no hover)
+-- Extra props: Icon (glyph name), IconSize?, AutoWidth (true = width from
+-- text metrics + icon + padding), IconColor?
 function UIComponents.Button(props: { [string]: any }): TextButton
         local variant = props.Variant or "Secondary"
+        local text = props.Text or ""
+        local iconSize = props.IconSize or 16
+        local iconPad = props.Icon ~= nil and (iconSize + D.Space.S) or 0
+        local width = props.Size ~= nil and props.Size.X.Offset or D.Metrics.Button.Standard
+        if props.AutoWidth == true then
+                width = math.ceil(D.TextWidth(text, props.FontRole or "Head")
+                        + iconPad + 2 * D.Space.L)
+                if props.MinWidth ~= nil and width < props.MinWidth then
+                        width = props.MinWidth
+                end
+        end
+        local height = props.Size ~= nil and props.Size.Y.Offset or 36
         local btn = mk("TextButton", {
                 Name = props.Name or "Button",
                 AnchorPoint = props.AnchorPoint,
                 Position = props.Position,
-                Size = props.Size or UDim2.new(0, D.Metrics.Button.Standard, 0, 36),
+                Size = props.Size or UDim2.new(0, width, 0, height),
                 BackgroundColor3 = D.Color.Surface2,
                 BackgroundTransparency = 0,
-                Text = props.Text or "",
+                Text = text,
                 TextColor3 = D.Color.Text,
                 AutoButtonColor = false,
                 ZIndex = props.Z or 2,
                 LayoutOrder = props.LayoutOrder or 0,
                 Parent = props.Parent,
         }) :: TextButton
+        if props.AutoWidth == true then
+                btn.Size = UDim2.new(0, width, 0, height)
+        end
         applyFont(btn, props.FontRole or "Head")
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = btn })
         UIComponents.StyleButton(btn, variant, true)
+
+        -- icon slot: glyph on the left, text centered in the remaining space
+        if props.Icon ~= nil then
+                local iconColor = props.IconColor or btn.TextColor3
+                Icons.Create(props.Icon, {
+                        Name = "BtnIcon",
+                        Parent = btn,
+                        Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Size = iconSize,
+                        Color = iconColor,
+                        ZIndex = 4,
+                })
+                btn.TextXAlignment = Enum.TextXAlignment.Right
+        end
+
+        -- hover lift (desktop): light veil brightens on enter, restores on leave
+        local hoverable = props.Hover ~= false
+        if hoverable then
+                local veil = mk("Frame", {
+                        Name = "HoverVeil",
+                        Size = UDim2.new(1, 0, 1, 0),
+                        BackgroundColor3 = Color3.new(1, 1, 1),
+                        BackgroundTransparency = 1,
+                        BorderSizePixel = 0,
+                        ZIndex = 3,
+                        Parent = btn,
+                }) :: Frame
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = veil })
+                btn.MouseEnter:Connect(function()
+                        if btn.Active == true then
+                                Motion.Play(veil, { BackgroundTransparency = 1 - D.State.HoverLift }, "Fade", "Hover")
+                        end
+                end)
+                btn.MouseLeave:Connect(function()
+                        Motion.Play(veil, { BackgroundTransparency = 1 }, "Fade", "Hover")
+                end)
+        end
+
         Motion.Press(btn)
 
         if props.OnClick then
@@ -257,16 +393,39 @@ function UIComponents.StyleButton(btn: TextButton, variant: string, enabled: boo
                 (stroke :: UIStroke).Transparency = 0.75
                 btn.Active = false
         end
+        -- keep the icon tint in sync with the text color (recursive walk:
+        -- glyph plates carry BackgroundColor3, ring strokes carry Color)
+        local icon = btn:FindFirstChild("BtnIcon")
+        if icon ~= nil then
+                local tint = btn.TextColor3
+                local function recolor(node: Instance)
+                        for _, child in ipairs(node:GetChildren()) do
+                                if child:IsA("GuiObject") then
+                                        (child :: GuiObject).BackgroundColor3 = tint
+                                end
+                                if child:IsA("UIStroke") then
+                                        (child :: UIStroke).Color = tint
+                                end
+                                if child:IsA("GuiObject") or child:IsA("Frame") then
+                                        recolor(child)
+                                end
+                        end
+                end
+                recolor(icon :: Instance)
+        end
 end
 
 --------------------------------------------------------------------
--- Card — list card with an accent rail (rarity/status color)
+-- Card v2 — icon slot + rail + content + action structure
 --------------------------------------------------------------------
 
--- UIComponents.Card({ Parent, Height, Accent = Color3, LayoutOrder })
--- Returns the card frame. Caller adds content children.
-function UIComponents.Card(props: { [string]: any }): Frame
+-- UIComponents.Card({ Parent, Height?, Accent?, Icon? (glyph name),
+--   IconColor?, LayoutOrder, IconSlot? (px, default 44) })
+-- Returns { Root, Rail, IconChip, Content, Action } — callers mount their
+-- labels inside Content (full remaining width) and buttons inside Action.
+function UIComponents.Card(props: { [string]: any }): { [string]: any }
         local height = props.Height or D.Metrics.Card.ShopHeight
+        local accent = props.Accent or D.Color.Accent
         local card = frame({
                 Name = props.Name or "Card",
                 Size = UDim2.new(1, 0, 0, height),
@@ -284,27 +443,78 @@ function UIComponents.Card(props: { [string]: any }): Frame
                 Transparency = D.Stroke.CardTransparency,
                 Parent = card,
         })
-        -- accent rail: 3px left strip in the card's identity color
+        -- accent rail: left strip in the card's identity color
         local rail = frame({
                 Name = "Rail",
                 Size = UDim2.new(0, 3, 1, -8),
                 Position = UDim2.new(0, D.Space.XS, 0.5, 0),
                 AnchorPoint = Vector2.new(0, 0.5),
-                BackgroundColor3 = props.Accent or D.Color.Accent,
+                BackgroundColor3 = accent,
                 BorderSizePixel = 0,
                 ZIndex = 3,
                 Parent = card,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.S), Parent = rail })
-        return card
+
+        -- icon slot: rounded square with a soft identity tint + glyph
+        local iconChip
+        local contentX = 12
+        if props.Icon ~= nil then
+                local slot = props.IconSlot or D.Metrics.Card.IconSlot
+                iconChip = frame({
+                        Name = "IconChip",
+                        AnchorPoint = Vector2.new(0, 0.5),
+                        Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                        Size = UDim2.new(0, slot, 0, slot),
+                        BackgroundColor3 = accent,
+                        BackgroundTransparency = 0.88,
+                        BorderSizePixel = 0,
+                        ZIndex = 3,
+                        Parent = card,
+                })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = iconChip })
+                Icons.Create(props.Icon, {
+                        Parent = iconChip,
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Size = math.floor(slot * 0.52),
+                        Color = props.IconColor or accent,
+                        ZIndex = 4,
+                })
+                contentX = D.Space.M + slot + D.Space.S
+        end
+
+        local content = frame({
+                Name = "Content",
+                Position = UDim2.new(0, contentX, 0, 4),
+                Size = UDim2.new(1, -contentX - 10, 1, -8),
+                BackgroundTransparency = 1,
+                ZIndex = 3,
+                Parent = card,
+        })
+        local action = frame({
+                Name = "Action",
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.new(1, -10, 0.5, 0),
+                Size = UDim2.new(0, 140, 1, -12),
+                BackgroundTransparency = 1,
+                ZIndex = 3,
+                Parent = card,
+        })
+
+        return {
+                Root = card,
+                Rail = rail,
+                IconChip = iconChip,
+                Content = content,
+                Action = action,
+        }
 end
 
 --------------------------------------------------------------------
--- ProgressBar
+-- ProgressBar (contract unchanged)
 --------------------------------------------------------------------
 
--- UIComponents.ProgressBar({ Parent, Height = 10, FillColor, LabelText })
--- Returns { Track, Fill, Label }.
 function UIComponents.ProgressBar(props: { [string]: any }): { [string]: any }
         local height = props.Height or 10
         local track = frame({
@@ -352,15 +562,23 @@ function UIComponents.ProgressBar(props: { [string]: any }): { [string]: any }
 end
 
 --------------------------------------------------------------------
--- Badge + Chip
+-- Badge + Chip (auto-width: text never clips again)
 --------------------------------------------------------------------
 
--- count badge: small pill ("3", "R2", "x8")
+local function autoSize(base: number, text: string, role: string,
+                       padX: number, min: number): number
+        return math.max(min, math.ceil(D.TextWidth(text, role) + padX))
+end
+
 function UIComponents.Badge(props: { [string]: any }): { [string]: any }
         local bg = props.BackgroundColor or D.Color.Accent
+        local text = props.Text or ""
+        local w = props.Size ~= nil and props.Size.X.Offset
+                or autoSize(34, text, "Micro", D.Space.L, 20)
+        local h = props.Size ~= nil and props.Size.Y.Offset or 20
         local badge = frame({
                 Name = props.Name or "Badge",
-                Size = props.Size or UDim2.new(0, 34, 0, 20),
+                Size = UDim2.new(0, w, 0, h),
                 BackgroundColor3 = bg,
                 BorderSizePixel = 0,
                 ZIndex = props.Z or 4,
@@ -369,25 +587,29 @@ function UIComponents.Badge(props: { [string]: any }): { [string]: any }
                 Position = props.Position,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = badge })
-        local text = label({
+        local textLabel = label({
                 Name = "Text",
                 Size = UDim2.new(1, -4, 1, 0),
                 Position = UDim2.new(0, D.Space.XXS, 0, 0),
                 BackgroundTransparency = 1,
-                Text = props.Text or "",
+                Text = text,
                 TextColor3 = props.TextColor or D.Color.Background,
                 ZIndex = (props.Z or 4) + 1,
                 Parent = badge,
         })
-        applyFont(text, "Micro")
-        return { Root = badge, Text = text }
+        applyFont(textLabel, "Micro")
+        return { Root = badge, Text = textLabel }
 end
 
--- text chip: zone names, materials, statuses ("ACHETE", "ACTIF")
+-- text chip: zone names, materials, milestones — auto width unless Size given
 function UIComponents.Chip(props: { [string]: any }): { [string]: any }
+        local text = props.Text or ""
+        local w = props.Size ~= nil and props.Size.X.Offset
+                or autoSize(86, text, "Caption", 2 * D.Space.M, 30)
+        local h = props.Size ~= nil and props.Size.Y.Offset or 20
         local chip = frame({
                 Name = props.Name or "Chip",
-                Size = props.Size or UDim2.new(0, 86, 0, 20),
+                Size = UDim2.new(0, w, 0, h),
                 BackgroundColor3 = props.BackgroundColor or D.Color.Surface3,
                 BackgroundTransparency = 0.1,
                 BorderSizePixel = 0,
@@ -398,17 +620,17 @@ function UIComponents.Chip(props: { [string]: any }): { [string]: any }
                 Position = props.Position,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = chip })
-        local text = label({
+        local textLabel = label({
                 Name = "Text",
                 Size = UDim2.new(1, -8, 1, 0),
                 Position = UDim2.new(0, D.Space.XS, 0, 0),
                 BackgroundTransparency = 1,
-                Text = props.Text or "",
+                Text = text,
                 TextColor3 = props.TextColor or D.Color.Text,
                 ZIndex = (props.Z or 3) + 1,
                 Parent = chip,
         })
-        applyFont(text, "Caption")
+        applyFont(textLabel, "Caption")
         if props.Accent then
                 mk("UIStroke", {
                         Color = props.Accent,
@@ -417,11 +639,72 @@ function UIComponents.Chip(props: { [string]: any }): { [string]: any }
                         Parent = chip,
                 })
         end
-        return { Root = chip, Text = text }
+        return { Root = chip, Text = textLabel }
 end
 
 --------------------------------------------------------------------
--- EmptyState — icon + title + hint
+-- StatChip — icon + value + label (inline HUD/panel stat)
+--------------------------------------------------------------------
+
+-- UIComponents.StatChip({ Parent, Icon, Value = "250", Label = "PORTEE",
+--   Color?, IconColor? }) -> { Root }
+function UIComponents.StatChip(props: { [string]: any }): { [string]: any }
+        local valueText = tostring(props.Value or "")
+        local w = autoSize(70, valueText, "Subhead", 2 * D.Space.M + 16, 56)
+        local root = frame({
+                Name = props.Name or "StatChip",
+                Size = UDim2.new(0, w, 0, 26),
+                BackgroundColor3 = D.Color.Surface2,
+                BackgroundTransparency = 0.25,
+                BorderSizePixel = 0,
+                ZIndex = props.Z or 3,
+                LayoutOrder = props.LayoutOrder or 0,
+                Parent = props.Parent,
+                AnchorPoint = props.AnchorPoint,
+                Position = props.Position,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = root })
+        Icons.Create(props.Icon or "coin", {
+                Parent = root,
+                Position = UDim2.new(0, D.Space.S, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Size = 12,
+                Color = props.IconColor or D.Color.Accent,
+                ZIndex = 4,
+        })
+        local value = label({
+                Name = "Value",
+                Size = UDim2.new(1, -16 - D.Space.S, 0, 16),
+                Position = UDim2.new(0, 16 + D.Space.S, 0, 3),
+                BackgroundTransparency = 1,
+                Text = valueText,
+                TextColor3 = props.Color or D.Color.Text,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 4,
+                Parent = root,
+        })
+        applyFont(value, "Subhead")
+        if props.Label ~= nil then
+                local under = label({
+                        Name = "Label",
+                        Size = UDim2.new(1, -16 - D.Space.S, 0, 9),
+                        Position = UDim2.new(0, 16 + D.Space.S, 0, 15),
+                        BackgroundTransparency = 1,
+                        Text = tostring(props.Label),
+                        TextColor3 = D.Color.TextFaint,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 4,
+                        Parent = root,
+                })
+                applyFont(under, "Micro")
+                root.Size = UDim2.new(0, w, 0, 30)
+                root.Position = props.Position
+        end
+        return { Root = root, Value = value }
+end
+
+--------------------------------------------------------------------
+-- EmptyState — icon-forward placeholder
 --------------------------------------------------------------------
 
 function UIComponents.EmptyState(props: { [string]: any }): Frame
@@ -432,22 +715,30 @@ function UIComponents.EmptyState(props: { [string]: any }): Frame
                 LayoutOrder = props.LayoutOrder or 0,
                 Parent = props.Parent,
         })
-        local icon = label({
-                Name = "Icon",
-                Size = UDim2.new(0, 44, 0, 30),
-                Position = UDim2.new(0.5, 0, 0, 0),
+        local iconChip = frame({
+                Name = "IconChip",
                 AnchorPoint = Vector2.new(0.5, 0),
-                BackgroundTransparency = 1,
-                Text = props.Icon or "o",
-                TextColor3 = D.Color.TextFaint,
+                Position = UDim2.new(0.5, 0, 0, 0),
+                Size = UDim2.new(0, 52, 0, 52),
+                BackgroundColor3 = D.Color.Accent,
+                BackgroundTransparency = 0.9,
+                BorderSizePixel = 0,
                 ZIndex = 2,
                 Parent = root,
         })
-        applyFont(icon, "Title")
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = iconChip })
+        Icons.Create(props.Icon or "paw", {
+                Parent = iconChip,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = 26,
+                Color = D.Color.TextFaint,
+                ZIndex = 3,
+        })
         local title = label({
                 Name = "Title",
                 Size = UDim2.new(1, -24, 0, 22),
-                Position = UDim2.new(0, D.Space.M, 0, 34),
+                Position = UDim2.new(0, D.Space.M, 0, 60),
                 BackgroundTransparency = 1,
                 Text = props.Title or "Vide",
                 TextColor3 = D.Color.TextMuted,
@@ -458,7 +749,7 @@ function UIComponents.EmptyState(props: { [string]: any }): Frame
         local hint = label({
                 Name = "Hint",
                 Size = UDim2.new(1, -24, 0, 32),
-                Position = UDim2.new(0, D.Space.M, 0, 58),
+                Position = UDim2.new(0, D.Space.M, 0, 84),
                 BackgroundTransparency = 1,
                 Text = props.Hint or "",
                 TextColor3 = D.Color.TextFaint,
@@ -471,7 +762,7 @@ function UIComponents.EmptyState(props: { [string]: any }): Frame
 end
 
 --------------------------------------------------------------------
--- SectionLabel — uppercase divider
+-- SectionLabel — uppercase divider with an accent tick
 --------------------------------------------------------------------
 
 function UIComponents.SectionLabel(props: { [string]: any }): TextLabel
@@ -491,38 +782,55 @@ function UIComponents.SectionLabel(props: { [string]: any }): TextLabel
 end
 
 --------------------------------------------------------------------
--- TabBar — animated tab strip with sliding indicator
+-- TabBar v2 — icon+label tabs, sliding pill indicator, Name respected
 --------------------------------------------------------------------
 
 -- UIComponents.TabBar({
---   Parent, Tabs = { {Key="Weapon", Label="ARMES"}, ... },
---   OnSelect = function(key) end
--- })
--- Returns { Root, Select(key) }.
+--   Parent, Name, Size, Tabs = { {Key, Label, Icon?} }, OnSelect
+-- }) -> { Root, Select(key) }
 function UIComponents.TabBar(props: { [string]: any }): { [string]: any }
         local tabs = props.Tabs
         local root = frame({
-                Name = "TabBar",
+                Name = props.Name or "TabBar",
                 Size = props.Size or UDim2.new(1, 0, 0, D.Metrics.Panel.TabBar),
                 BackgroundTransparency = 1,
                 Parent = props.Parent,
         })
-        -- sliding indicator under the active tab
-        local indicator = frame({
-                Name = "Indicator",
+        -- pill track: one soft well under the tabs
+        local well = frame({
+                Name = "Well",
                 AnchorPoint = Vector2.new(0, 1),
                 Position = UDim2.new(0, 0, 1, -2),
-                Size = UDim2.new(1 / #tabs, 0, 0, 2),
-                BackgroundColor3 = D.Color.Accent,
+                Size = UDim2.new(1, 0, 0, 30),
+                BackgroundColor3 = D.Color.Surface0,
+                BackgroundTransparency = 0.45,
+                BorderSizePixel = 0,
+                ZIndex = 2,
+                Parent = root,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = well })
+        -- sliding indicator pill on top of the well
+        local indicator = frame({
+                Name = "Indicator",
+                AnchorPoint = Vector2.new(0, 0),
+                Position = UDim2.new(0, 2, 1, -30),
+                Size = UDim2.new(1 / #tabs, -4, 0, 28),
+                BackgroundColor3 = D.Color.Primary,
+                BackgroundTransparency = 0.15,
                 BorderSizePixel = 0,
                 ZIndex = 3,
                 Parent = root,
         })
         mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = indicator })
+        mk("UIStroke", {
+                Color = D.Color.Accent,
+                Thickness = D.Stroke.Hairline,
+                Transparency = 0.45,
+                Parent = indicator,
+        })
 
         local buttons: { [string]: TextButton } = {}
         local activeKey: string? = nil
-        local suppressFirst = true
 
         local function setIndicator(key: string)
                 local index = 1
@@ -534,37 +842,53 @@ function UIComponents.TabBar(props: { [string]: any }): { [string]: any }
                 end
                 local width = 1 / #tabs
                 Motion.Play(indicator, {
-                        Position = UDim2.new((index - 1) * width, 0, 1, -2),
-                        Size = UDim2.new(width, 0, 0, 2),
+                        Position = UDim2.new((index - 1) * width, 2, 1, -30),
+                        Size = UDim2.new(width, -4, 0, 28),
                 }, "Quick", "TabIndicator")
+        end
+
+        local function paintTab(key: string)
+                for tabKey, other in pairs(buttons) do
+                        if tabKey == key then
+                                other.TextColor3 = Color3.new(1, 1, 1)
+                        else
+                                other.TextColor3 = D.Color.TextMuted
+                        end
+                end
         end
 
         for i, tab in ipairs(tabs) do
                 local btn = mk("TextButton", {
                         Name = "Tab_" .. tab.Key,
                         Size = UDim2.new(1 / #tabs, -4, 1, -6),
-                        Position = UDim2.new((i - 1) / #tabs, 2, 0, 0),
+                        Position = UDim2.new((i - 1) / #tabs, 2, 0, 2),
                         BackgroundTransparency = 1,
                         Text = tab.Label,
                         TextColor3 = D.Color.TextMuted,
                         AutoButtonColor = false,
-                        ZIndex = 2,
+                        ZIndex = 4,
                         Parent = root,
                 }) :: TextButton
                 applyFont(btn, "Caption")
+                if tab.Icon ~= nil then
+                        Icons.Create(tab.Icon, {
+                                Name = "TabIcon",
+                                Parent = btn,
+                                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                                AnchorPoint = Vector2.new(0, 0.5),
+                                Size = 12,
+                                Color = D.Color.TextMuted,
+                                ZIndex = 5,
+                        })
+                        btn.TextXAlignment = Enum.TextXAlignment.Right
+                end
                 Motion.Press(btn)
                 buttons[tab.Key] = btn
                 btn.MouseButton1Click:Connect(function()
                         if activeKey ~= tab.Key then
                                 activeKey = tab.Key
                                 setIndicator(tab.Key)
-                                for key, other in pairs(buttons) do
-                                        if key == tab.Key then
-                                                other.TextColor3 = D.Color.Accent
-                                        else
-                                                other.TextColor3 = D.Color.TextMuted
-                                        end
-                                end
+                                paintTab(tab.Key)
                                 if props.OnSelect then
                                         props.OnSelect(tab.Key)
                                 end
@@ -577,23 +901,15 @@ function UIComponents.TabBar(props: { [string]: any }): { [string]: any }
                 if btn == nil then
                         return
                 end
-                local tabBtn = btn :: TextButton
                 activeKey = key
                 setIndicator(key)
-                for otherKey, other in pairs(buttons) do
-                        if otherKey == key then
-                                other.TextColor3 = D.Color.Accent
-                        else
-                                other.TextColor3 = D.Color.TextMuted
-                        end
-                end
+                paintTab(key)
         end
 
         -- default: first tab active without firing OnSelect
         if tabs[1] then
                 select(tabs[1].Key)
         end
-        suppressFirst = false
 
         return {
                 Root = root,
@@ -606,7 +922,7 @@ function UIComponents.TabBar(props: { [string]: any }): { [string]: any }
 end
 
 --------------------------------------------------------------------
--- Scroller — ScrollingFrame with proper canvas sizing helper
+-- Scroller — ScrollingFrame with proper canvas sizing
 --------------------------------------------------------------------
 
 function UIComponents.Scroller(props: { [string]: any }): ScrollingFrame
@@ -632,9 +948,6 @@ function UIComponents.Scroller(props: { [string]: any }): ScrollingFrame
         return scroller
 end
 
--- measure children and set the canvas height (call after re-render).
--- UIListLayout.AbsoluteContentSize is the modern API for the laid-out extent
--- (ScrollingFrame.AbsoluteContentSize no longer exists on the Roblox API).
 function UIComponents.FitCanvas(scroller: ScrollingFrame, extraPadding: number?)
         local total = 0
         for _, child in ipairs(scroller:GetChildren()) do

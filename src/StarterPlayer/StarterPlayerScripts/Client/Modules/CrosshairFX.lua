@@ -369,6 +369,7 @@ local function buildGui()
                 ResetOnSpawn = false,
                 IgnoreGuiInset = true,
                 DisplayOrder = D.Layer.Crosshair,
+                Enabled = true,
                 Parent = player:WaitForChild("PlayerGui"),
         }) :: ScreenGui
 
@@ -495,6 +496,15 @@ end
 function CrosshairFX.Init(services: { [string]: any })
         Services = services
         buildGui()
+end
+
+-- Modal suppression: while any panel family is open the aiming interface
+-- steps aside entirely (no reticle over shop surfaces, no alpha tag over
+-- dialogs). UIController drives this from the global panel-open state.
+function CrosshairFX.SetSuppressed(on: boolean)
+        if gui ~= nil then
+                gui.Enabled = not on
+        end
 end
 
 function CrosshairFX.Start()

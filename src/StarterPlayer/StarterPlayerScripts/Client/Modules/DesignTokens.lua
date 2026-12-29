@@ -204,10 +204,32 @@ DesignTokens.Motion = {
 -- Component metrics (px; consumed by UIComponents + responsive)
 --------------------------------------------------------------------
 
+-- Average glyph width per text role (px per char at the role's base size).
+-- Used ONLY for auto-width chips/buttons where TextBounds is unavailable
+-- (mock-safe); estimation is deliberately generous so text never clips.
+DesignTokens.Text.CharWidth = {
+        Display = 0.62,
+        Title = 0.62,
+        Head = 0.62,
+        Subhead = 0.60,
+        Body = 0.58,
+        Caption = 0.56,
+        Micro = 0.54,
+}
+
+-- Estimate the rendered pixel width of a string at a text role.
+function DesignTokens.TextWidth(text: string, role: string): number
+        local size = (DesignTokens.Text :: { [string]: any })[role] or 13
+        local cw = (DesignTokens.Text.CharWidth :: { [string]: number })[role] or 0.58
+        return #tostring(text) * size * cw
+end
+
 DesignTokens.Metrics = {
         HUD = {
                 TopRightPanelWidth = 264,
                 TopRightPanelHeight = 148,
+                StatusWidth = 272,
+                StatusHeight = 118,
         },
         Panel = {
                 ShopWidth = 590,
@@ -220,15 +242,16 @@ DesignTokens.Metrics = {
                 QuestHeight = 500,
                 SettingsWidth = 430,
                 SettingsHeight = 380,
-                Header = 44,
+                Header = 48,
                 TabBar = 40,
                 Footer = 46,
         },
         Card = {
                 ShopHeight = 66,
                 RanchHeight = 58,
-                CodexHeight = 108,
+                CodexHeight = 112,
                 CodexWidth = 196,
+                IconSlot = 44,
         },
         Button = {
                 Standard = 112,
@@ -238,12 +261,19 @@ DesignTokens.Metrics = {
         Toast = {
                 Width = 440,
                 Height = 38,
-                MaxVisible = 4,
+                MaxVisible = 3,
         },
         Dock = {
-                ButtonWidth = 150,
+                ButtonWidth = 168,
                 ButtonHeight = 40,
                 Gap = 6,
+                ButtonHeightTouch = 46,
+        },
+        Weapon = {
+                SlotWidth = 68,
+                SlotHeight = 60,
+                SlotWidthTouch = 74,
+                SlotHeightTouch = 66,
         },
 }
 
@@ -284,6 +314,10 @@ DesignTokens.Layer = {
 --------------------------------------------------------------------
 
 DesignTokens.ReducedMotion = false
+
+-- Soft inverse for hover states: lighten a surface color without a second
+-- palette entry (kept next to State so hover math lives with state tokens).
+DesignTokens.State.HoverLift = 0.08
 
 local function reduceMotion(enabled: boolean)
         DesignTokens.ReducedMotion = enabled
