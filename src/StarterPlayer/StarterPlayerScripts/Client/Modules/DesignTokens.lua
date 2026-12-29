@@ -88,6 +88,8 @@ DesignTokens.RarityOrder = { "Common", "Rare", "Epique", "Legendaire" }
 -- greys that read against the bright natural world, NOT against panels.
 DesignTokens.FX = {
         Crosshair = Color3.fromRGB(255, 240, 220),   -- dot, lines, circle rest state
+        CrosshairShadow = Color3.fromRGB(26, 28, 30), -- dark rim behind the reticle so
+        -- it stays readable over bright terrain/sky (contrast contract)
         Tracer = Color3.fromRGB(255, 240, 220),       -- beam from the muzzle
         Hit = Color3.fromRGB(255, 240, 220),          -- hitmarker flash (non-alpha)
         Deny = Color3.fromRGB(201, 74, 56),           -- refused-shot hitmarker

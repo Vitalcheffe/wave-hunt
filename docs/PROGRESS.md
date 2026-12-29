@@ -58,7 +58,7 @@ preuves visuelles honnêtes (jamais un mock présenté comme rendu engine).
 - `python3 tools/check_project.py` → 41 fichiers clean.
 - `luau-compile --binary` → 41/41.
 - Type gate → **api-critical = 0**.
-- Harness serveur → **68/68**. Harness client → **78/78** (v2 pass 2 : wrapper mounts) (+3 assertions : HUD s'efface/revient,
+- Harness serveur → **68/68**. Harness client → **82/82** (v2 pass 2 : wrapper mounts) (+3 assertions : HUD s'efface/revient,
   toast en file puis vidange).
 - `rojo build` → OK.
 - 21 scènes re-rasterisées, audit 0 défaut.
@@ -281,9 +281,24 @@ cachaient totalement la casse.
   la bande sombre centrale comme une « barre d'armes dérivante » : c'est la carte TUTORIEL,
   volontairement visible dans les scènes téléphone.)
 - Pile complète : check 41 fichiers propres · luau-compile · type gate api-critical=0 ·
-  serveur **68/68** · client **78/78, zéro erreur runtime** · rojo build OK.
+  serveur **68/68** · client **78/78** (état au commit responsive-v2), puis **82/82** après le fix Card · rojo build OK.
 - Les 5 commits v2 pass 1 + pass 2 poussés et vérifiés (GPG, GitHub `verified: true`).
 
 **Candidats prochaine passe** : remplissage du hub quêtes (3 quotidiennes + succès ou
 empty-state), paddings ranch/settings, marge detail-codex vs grille, rim de contraste du
 réticule sur terrains clairs.
+
+## Session 2026-12-30 (2) suite — fix Card factory + rim réticule
+
+- **Bug réel de jeu corrigé** : la factory `UIComponents.Card` ignorait silencieusement les
+  `Position`/`AnchorPoint`/`Size` fournis par l'appelant — les 3 cartes quotidiennes du hub
+  QUETES s'empilaient à (0,0) dans le jeu réel (une seule carte lisible, les autres
+  z-fighting). Trouvé depuis le rendu (les 3 QuestCards partageaient le même rect), confirmé
+  dans la source, corrigé dans la factory, et verrouillé par 4 nouvelles assertions du harnais
+  client (3 cartes, lignes distinctes, taille 112 px de l'appelant, espacement 120 px).
+- **Rim de contraste du réticule** : doubles sombres (point + 4 traits + anneau, token
+  `D.FX.CrosshairShadow`) derrière le réticule blanc chaud ; les ombres suivent les tweens
+  spread/aim. Vérifié au rendu : bande réticule porte maintenant marques sombres ET claires
+  sur le monde clair.
+- Pile re-validée : check 41 · type gate api-critical=0 · serveur 68/68 · **client 82/82**
+  · rojo OK · audit rendus : 0 chevauchement réel, 0 texte coupé, 0 hors-viewport.

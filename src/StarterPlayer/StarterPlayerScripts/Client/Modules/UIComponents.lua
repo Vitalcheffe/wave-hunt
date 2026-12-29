@@ -440,9 +440,15 @@ end
 function UIComponents.Card(props: { [string]: any }): { [string]: any }
         local height = props.Height or D.Metrics.Card.ShopHeight
         local accent = props.Accent or D.Color.Accent
+        -- the factory honors the caller's placement contract: Position /
+        -- AnchorPoint / Size when provided (default: full-width row at the
+        -- caller's layout position). Silently dropping them stacked the quest
+        -- cards on top of each other in the live game.
         local card = frame({
                 Name = props.Name or "Card",
-                Size = UDim2.new(1, 0, 0, height),
+                AnchorPoint = props.AnchorPoint,
+                Position = props.Position,
+                Size = props.Size or UDim2.new(1, 0, 0, height),
                 BackgroundColor3 = D.Color.Surface2,
                 BackgroundTransparency = 0.05,
                 BorderSizePixel = 0,

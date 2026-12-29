@@ -459,6 +459,8 @@ questRemote.OnClientEvent:Fire({
         Date = "2026-12-28",
         Quests = {
                 { Id = "q1", Desc = "Tire 10 fois", Goal = 10, Progress = 10, Complete = true, Claimed = false, Reward = { Cash = 500 } },
+                { Id = "q2", Desc = "Capture 3 lapins", Goal = 3, Progress = 1, Complete = false, Claimed = false, Reward = { Cash = 800 } },
+                { Id = "q3", Desc = "Attrape 5 especes", Goal = 5, Progress = 2, Complete = false, Claimed = false, Reward = { Cash = 1200 } },
         },
         Achievements = {},
         Streak = { Count = 3, ClaimedToday = false, NextReward = 800 },
@@ -467,6 +469,9 @@ Mock.run(0.2)
 local questDockButton = top(dockGui, "Dock"):FindFirstChild("Dock_Quests")
 check("quest dock entry exists", questDockButton ~= nil)
 check("claimable badge visible", questDockButton:FindFirstChild("Badge").Visible == true)
+
+-- seed the full 3-daily state now; the card LAYOUT assertions run in C10
+-- where the hub actually opens (pressKey is defined by then)
 
 ----------------------------------------------------------------------
 -- SCENARIO C8 — panels open through the input pipeline (F/R/O keys)
@@ -578,6 +583,30 @@ local questGui = gui("WaveHuntQuestUI")
 local questPanel = top(questGui, "QuestPanel")
 check("quest panel opens on Q", questPanel.Visible == true)
 check("quest quest-card rendered", questPanel:FindFirstChild("QuestsPage"):FindFirstChild("QuestCard1") ~= nil)
+
+-- Card factory honors explicit Position/Size (regression guard for the
+-- "quest cards stacked at (0,0)" bug): three 112px rows on distinct offsets
+local questPageCards = {}
+for _, child in ipairs(questPanel:FindFirstChild("QuestsPage"):GetChildren()) do
+        if string.sub(child.Name, 1, 9) == "QuestCard" then
+                table.insert(questPageCards, child)
+        end
+end
+check("quest hub renders 3 daily cards", #questPageCards == 3, tostring(#questPageCards))
+local distinctRows = true
+for i, a in ipairs(questPageCards) do
+        for j, b in ipairs(questPageCards) do
+                if i ~= j and a.Position.Y.Offset == b.Position.Y.Offset then
+                        distinctRows = false
+                end
+        end
+end
+check("quest cards sit on distinct rows (no stacking)", distinctRows)
+local firstCardHeight = questPageCards[1] and questPageCards[1].Size.Y.Offset or 0
+check("quest cards honor caller Size (112px rows)", firstCardHeight == 112, tostring(firstCardHeight))
+check("quest card rows spaced 120px", #questPageCards == 3
+        and questPageCards[2].Position.Y.Offset - questPageCards[1].Position.Y.Offset == 120,
+        questPageCards[2] and tostring(questPageCards[2].Position.Y.Offset) or "nil")
 
 -- cross-family exclusivity: opening quests closes an open shop-family panel
 pressKey(Mock.Enum.KeyCode.F)

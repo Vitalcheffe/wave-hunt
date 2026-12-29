@@ -84,12 +84,24 @@ contradicted by the numeric + pixel evidence. Objective instruments
 
 ### Next-pass candidates
 
-* Quest hub dead space when the seeded scene renders a single row (fill the
-  hub with the 3-daily + achievements state or an explicit empty state).
 * Ranch panel: TOUT VENDRE right padding + vertical dead zone between slots
   and buttons. Settings: footer clearance + section spacing.
 * Codex detail strip vs grid-bottom row margin.
-* Crosshair contrast rim over bright terrain (world-FX polish).
+
+### Post-pass fixes landed in the same session
+
+* **Card factory contract fix (REAL live-game bug)** — `UIComponents.Card`
+  silently dropped caller `Position`/`AnchorPoint`/`Size`, so the quest hub's
+  three daily cards stacked at (0,0) in the real game (only one card visibly
+  readable — the rest z-fighting underneath). Found from the render (all
+  three QuestCards shared one rect), confirmed in source, fixed in the
+  factory, and locked with four new client-harness assertions (3 cards, distinct
+  rows, 112px caller size, 120px row spacing). The seeded quest payload in the
+  harness and dump now carries the full 3-daily state.
+* **Crosshair contrast rim** — dark shadow duplicates (dot + 4 lines + circle
+  ring, `D.FX.CrosshairShadow` token) behind the warm-white reticle; shadows
+  follow the spread/aim tweens. Verified in render: the reticle band now
+  carries both dark-rim and light marks over the bright world backdrop.
 
 ---
 

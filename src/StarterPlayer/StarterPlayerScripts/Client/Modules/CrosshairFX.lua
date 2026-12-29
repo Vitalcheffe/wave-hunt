@@ -61,6 +61,8 @@ local denyLabel: TextLabel
 local alphaLabel: TextLabel
 local denyPulseStop: (() -> ())? = nil
 local lines: { Frame } = {}
+local lineShadows: { Frame } = {}
+local circleShadow: Frame
 local hitTraits: { Frame } = {}
 
 local rangeValue: number = Config.Range.StartRange
@@ -87,6 +89,10 @@ end
 local function applySpread(gap: number)
         for index, line in ipairs(lines) do
                 line.Position = spreadPos(index, gap)
+                local shadow = lineShadows[index]
+                if shadow ~= nil then
+                        shadow.Position = spreadPos(index, gap)
+                end
         end
 end
 
@@ -94,11 +100,18 @@ local function tweenSpread(gap: number)
         -- Motion-tagged: re-animating cancels the previous track per line
         for index, line in ipairs(lines) do
                 Motion.Play(line, { Position = spreadPos(index, gap) }, "Quick", "Spread")
+                local shadow = lineShadows[index]
+                if shadow ~= nil then
+                        Motion.Play(shadow, { Position = spreadPos(index, gap) }, "Quick", "Spread")
+                end
         end
 end
 
 local function tweenCircle(size: number)
         Motion.Play(circle, { Size = UDim2.new(0, size, 0, size) }, "Quick", "Circle")
+        if circleShadow ~= nil then
+                Motion.Play(circleShadow, { Size = UDim2.new(0, size, 0, size) }, "Quick", "Circle")
+        end
 end
 
 --------------------------------------------------------------------
@@ -373,6 +386,20 @@ local function buildGui()
                 Parent = player:WaitForChild("PlayerGui"),
         }) :: ScreenGui
 
+        -- contrast rim: a dark shadow duplicate sits BEHIND every reticle
+        -- element (created first = painted first) so the warm-white crosshair
+        -- stays readable over bright terrain and sky
+        mk("Frame", {
+                Name = "DotShadow",
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.new(0, 5, 0, 5),
+                BackgroundColor3 = D.FX.CrosshairShadow,
+                BackgroundTransparency = 0.45,
+                BorderSizePixel = 0,
+                ZIndex = 1,
+                Parent = gui,
+        })
         mk("Frame", {
                 Name = "Dot",
                 AnchorPoint = Vector2.new(0.5, 0.5),
@@ -380,6 +407,7 @@ local function buildGui()
                 Size = UDim2.new(0, 3, 0, 3),
                 BackgroundColor3 = D.FX.Crosshair,
                 BorderSizePixel = 0,
+                ZIndex = 2,
                 Parent = gui,
         })
 
@@ -398,9 +426,26 @@ local function buildGui()
                         BackgroundColor3 = D.FX.Crosshair,
                         BackgroundTransparency = 0.15,
                         BorderSizePixel = 0,
+                        ZIndex = 2,
                         Parent = gui,
                 }) :: Frame
                 table.insert(lines, line)
+        end
+        -- shadow lines: 2px wider than the marks they back (same anchor so the
+        -- rim hugs each line through the spread/aim animation), painted under
+        for _, def in ipairs(lineDefs) do
+                local shadow = mk("Frame", {
+                        Name = "LineShadow",
+                        AnchorPoint = def.Anchor,
+                        Position = UDim2.new(0.5, 0, 0.5, 0),
+                        Size = UDim2.new(0, def.Size.X.Offset + 2, 0, def.Size.Y.Offset + 2),
+                        BackgroundColor3 = D.FX.CrosshairShadow,
+                        BackgroundTransparency = 0.5,
+                        BorderSizePixel = 0,
+                        ZIndex = 1,
+                        Parent = gui,
+                }) :: Frame
+                table.insert(lineShadows, shadow)
         end
         applySpread(REST_GAP)
 
@@ -410,6 +455,7 @@ local function buildGui()
                 Position = UDim2.new(0.5, 0, 0.5, 0),
                 Size = UDim2.new(0, CIRCLE_REST, 0, CIRCLE_REST),
                 BackgroundTransparency = 1,
+                ZIndex = 2,
                 Parent = gui,
         }) :: Frame
         mk("UICorner", { CornerRadius = UDim.new(1, 0), Parent = circle })
@@ -419,6 +465,24 @@ local function buildGui()
                 Transparency = 0.45,
                 Parent = circle,
         }) :: UIStroke
+        -- shadow circle: dark stroke ring behind the light one (follows the
+        -- circle's rest/aim size tween)
+        circleShadow = mk("Frame", {
+                Name = "CircleShadow",
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                Size = UDim2.new(0, CIRCLE_REST, 0, CIRCLE_REST),
+                BackgroundTransparency = 1,
+                ZIndex = 1,
+                Parent = gui,
+        }) :: Frame
+        mk("UICorner", { CornerRadius = UDim.new(1, 0), Parent = circleShadow })
+        mk("UIStroke", {
+                Color = D.FX.CrosshairShadow,
+                Thickness = 3.5,
+                Transparency = 0.5,
+                Parent = circleShadow,
+        })
 
         targetLabel = mk("TextLabel", {
                 Name = "TargetTag",

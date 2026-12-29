@@ -1,5 +1,65 @@
 [
  {
+  "scene": "hud",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "hud",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "hud",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "wave",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "wave",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "wave",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "wave",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "wave",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
+ },
+ {
   "scene": "sweep",
   "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
   "kind": "overlap",
@@ -70,6 +130,36 @@
   "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
   "kind": "overlap",
   "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "sweep",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
  },
  {
   "scene": "capture",
@@ -156,6 +246,36 @@
   "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
  },
  {
+  "scene": "capture",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "capture",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "capture",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "capture",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "capture",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
+ },
+ {
   "scene": "notify",
   "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
   "kind": "overlap",
@@ -234,6 +354,36 @@
   "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
  },
  {
+  "scene": "notify",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "notify",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "notify",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "notify",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "notify",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
+ },
+ {
   "scene": "tutorial",
   "path": "WaveHuntHUD/StatusCluster_Mount+VignetteTop_Mount",
   "kind": "overlap",
@@ -310,6 +460,36 @@
   "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
   "kind": "overlap",
   "detail": "'VignetteRight_Mount' (1170,0,110,720) x 'ZonePlate_Mount' (1098,660,170,48) intersect 98x48px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (638,358,5,5) x 'Dot' (638,358,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,341,2,9) x 'LineShadow' (638,339,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (639,370,2,9) x 'LineShadow' (638,370,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (621,359,9,2) x 'LineShadow' (619,358,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "tutorial",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (650,359,9,2) x 'LineShadow' (650,358,11,4) intersect 9x2px"
  },
  {
   "scene": "confirm",
@@ -394,5 +574,125 @@
   "path": "WaveHuntHUD/VignetteRight_Mount+ZonePlate_Mount",
   "kind": "overlap",
   "detail": "'VignetteRight_Mount' (776,0,68,390) x 'ZonePlate_Mount' (731,353,105,30) intersect 61x30px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (420,192,5,5) x 'Dot' (420,194,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,176,2,9) x 'LineShadow' (420,174,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,205,2,9) x 'LineShadow' (420,205,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (403,194,9,2) x 'LineShadow' (401,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "hud_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (432,194,9,2) x 'LineShadow' (432,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "wave_phone",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (420,192,5,5) x 'Dot' (420,194,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "wave_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,176,2,9) x 'LineShadow' (420,174,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "wave_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,205,2,9) x 'LineShadow' (420,205,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "wave_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (403,194,9,2) x 'LineShadow' (401,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "wave_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (432,194,9,2) x 'LineShadow' (432,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "capture_phone",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (420,192,5,5) x 'Dot' (420,194,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "capture_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,176,2,9) x 'LineShadow' (420,174,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "capture_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (421,205,2,9) x 'LineShadow' (420,205,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "capture_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (403,194,9,2) x 'LineShadow' (401,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "capture_phone",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (432,194,9,2) x 'LineShadow' (432,193,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "hud_tablet",
+  "path": "WH_Crosshair/DotShadow+Dot",
+  "kind": "overlap",
+  "detail": "'DotShadow' (510,382,5,5) x 'Dot' (510,382,3,3) intersect 3x3px"
+ },
+ {
+  "scene": "hud_tablet",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (511,365,2,9) x 'LineShadow' (510,363,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud_tablet",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (511,394,2,9) x 'LineShadow' (510,394,4,11) intersect 2x9px"
+ },
+ {
+  "scene": "hud_tablet",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (493,383,9,2) x 'LineShadow' (491,382,11,4) intersect 9x2px"
+ },
+ {
+  "scene": "hud_tablet",
+  "path": "WH_Crosshair/Line+LineShadow",
+  "kind": "overlap",
+  "detail": "'Line' (522,383,9,2) x 'LineShadow' (522,382,11,4) intersect 9x2px"
  }
 ]
