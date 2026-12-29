@@ -513,6 +513,17 @@ function CrosshairFX.Start()
         end
         started = true
 
+        -- the world reticle stays down while the boot veil owns the screen
+        -- (UIController restores it the moment the veil dismisses)
+        if Services.UIController ~= nil and Services.UIController.IsBootActive ~= nil then
+                local ok, active = pcall(function()
+                        return Services.UIController.IsBootActive()
+                end)
+                if ok and active == true then
+                        CrosshairFX.SetSuppressed(true)
+                end
+        end
+
         -- local shot feedback (tracer + puff + Fire cue) on every trigger pull
         InputController.SetShotListener(onLocalShot)
 

@@ -1,7 +1,7 @@
 # WAVE HUNT — PROGRESS (tracker de session)
 
 But : tout nouveau contexte (nouvelle session) reprend le travail en < 2 minutes.
-Dernière mise à jour : 2026-12-28 (session 3 — VAGUE FRONTEND : refonte UI/UX complète).
+Dernière mise à jour : 2026-12-30 (session 4 — VAGUE EXCELLENCE VISUELLE v2).
 
 ## État du repo
 - GitHub : `Vitalcheffe/wave-hunt` (public), branche `main`, tous les commits **signés GPG** et Verified.
@@ -17,6 +17,52 @@ Dernière mise à jour : 2026-12-28 (session 3 — VAGUE FRONTEND : refonte UI/U
 - `luau-lsp analyze` (defs Roblox officielles + sourcemap Rojo) → **api-critical = 0** (gate `tools/typecheck_gate.py`).
 - **Harness headless** (`tools/harness/scenario.luau`, 39 assertions) → **39/39 PASS** : le VRAI Main.server.lua tourne dans un Roblox simulé (scheduler task.*, Heartbeat, DataStores mémoire) avec 2 joueurs simulés : spawn, tir, dés, catch, vol, livraison, revenus, upgrades, vague complète, quêtes, tutoriel, rebirth, sauvegarde, reçus.
 - SelfTest boot : 10 invariants Config (appelé par Main.server.lua).
+
+## Session 2026-12-30 (4) — VAGUE EXCELLENCE VISUELLE v2 : audit + pipeline de rendu + refonte ciblée
+
+Objectif du « task book » : passer d'une UI fonctionnelle à une expérience visuelle excellente, avec
+preuves visuelles honnêtes (jamais un mock présenté comme rendu engine).
+
+1. **Pipeline de preuve visuelle** (nouveau) : `tools/harness/ui_dump.luau` démarre le VRAI serveur +
+   les VRAIS contrôleurs client (ordre de boot exact), pilote 21 scènes via les vrais contrats remote,
+   sérialise l'arbre PlayerGui en JSON ; `tools/render/ui_render.py` rastre l'arbre réel (géométrie
+   UDim2, ancres, rotations, ZIndex/DisplayOrder, couleurs, transparence, coins, traits, gradients,
+   list layouts, troncature) en PNG par scène, **avec clipping ScrollingFrame réel comme l'engine**.
+   Chaque planche est étiquetée APPROXIMATION. Audit programmatique (clipping texte / hors-viewport) →
+   0 défaut sur 21 scènes. Rapport : `docs/VISUAL_QA.md` (vérifié vs non-vérifié, split honnête).
+2. **Suppression HUD modale** : le cluster HUD (ledger, stack vagues, barre armes, rebirth, vignette)
+   s'efface pendant qu'un panneau est ouvert — les bannières d'événement ne se battent plus avec les
+   en-têtes de panneau pour les mêmes pixels (bug prouvé par les rendus ranch/settings/shop).
+3. **Système de voies de notification câblé pour de vrai** : la carte tutoriel réserve la bande basse
+   (SetReservedBottom), un panneau ouvert met la pile en pause (SetPanelBottom) et la file se vide à la
+   fermeture — plus aucune collision toast/tutoriel/capture.
+4. **Vague pilule hiérarchisée** : compte à rebours en span mono héros propre (pop-tick à 3/2/1).
+5. **Créneaux d'armes** : clé en haut-gauche, marque haut-droite, dés alignés à gauche (fini la
+   frappe double clé/multiplicateur).
+6. **Codex refondu** : cartes collection verticales 4-up, rail de rareté + méta RARETÉ·ZONE par carte
+   (les verrouillées montrent la rareté — vraie donnée qui tire la collection), dot rows centrés, UNE
+   source de compteurs (l'ancienne puce VARIANTES flottante dupliquait et dérivait), stats ancrées dans
+   la bande d'en-tête, tri déconnecté visuellement des filtres de zone, la grille s'adapte à la bande
+   détail. ViewportFrame : la prévisualization crée un vrai WorldModel (procédural, archétype + couleurs
+   réels) — rastérisée par l'engine dans Roblox, non-rastérisable en approximation.
+7. **Ranch vide** : visualisation d'enclos (grille de slots réels en stylo + poteaux de clôture) au lieu
+   d'un placeholder générique — verdict SHIP-OK à la ré-inspection.
+8. **Boot** : lockup de marque empilé (chevron de vague au-dessus du wordmark), bande motif vagues,
+   tag version, réticule supprimé derrière le voile.
+9. **Icônes** : glyphe vague = chevron + houle (fini le « hamburger »), glyphe clôture = rails arrêtés
+   avant les bords (fini le « # »), glyphes dock 16px, fermeture de panneau 16px plein contraste.
+10. **Réglages** : lecture pourcentage en direct sur le slider volume. **Shop** : sous-ligne armes avec
+    cadence réelle. Contact sheets + scènes re-rasterisées après chaque fix.
+
+## Validation (session 4)
+- `python3 tools/check_project.py` → 41 fichiers clean.
+- `luau-compile --binary` → 41/41.
+- Type gate → **api-critical = 0**.
+- Harness serveur → **68/68**. Harness client → **75/75** (+3 assertions : HUD s'efface/revient,
+  toast en file puis vidange).
+- `rojo build` → OK.
+- 21 scènes re-rasterisées, audit 0 défaut.
+- Commits `18b5762` (+ suivant) signés GPG, verified GitHub (PAT nouveau, validé).
 
 ## Session 2026-12-28 (3) — VAGUE FRONTEND : refonte UI/UX complète
 

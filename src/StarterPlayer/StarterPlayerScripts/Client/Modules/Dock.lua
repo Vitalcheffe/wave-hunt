@@ -149,11 +149,11 @@ function Dock.Register(def: DockDef): DockEntry
                         Parent = btn,
                         Position = UDim2.new(0, D.Space.M, 0.5, 0),
                         AnchorPoint = Vector2.new(0, 0.5),
-                        Size = 14,
+                        Size = 16,
                         Color = accent,
                         ZIndex = 3,
                 })
-                iconPad = D.Space.M + 16 + D.Space.S
+                iconPad = D.Space.M + 18 + D.Space.S
         end
 
         local textWidthPad = 16

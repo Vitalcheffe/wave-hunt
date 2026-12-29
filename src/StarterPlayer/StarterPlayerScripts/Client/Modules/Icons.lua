@@ -122,9 +122,12 @@ GLYPHS.crosshair = function(c, col, th, z)
 end
 
 GLYPHS.wave = function(c, col, th, z)
-        pill(c, col, 0.5, 0.26, 0.94, 0.15, z)
-        pill(c, col, 0.42, 0.53, 0.66, 0.15, z)
-        pill(c, col, 0.34, 0.80, 0.38, 0.15, z)
+        -- breaking-wave crest as a chevron peak over a swell baseline with
+        -- a droplet — reads as water, never as a stacked-bars menu glyph
+        pill(c, col, 0.33, 0.40, 0.46, 0.15, z, 52)
+        pill(c, col, 0.67, 0.40, 0.46, 0.15, z, -52)
+        pill(c, col, 0.5, 0.78, 0.86, 0.15, z)
+        dot(c, col, 0.20, 0.64, 0.14, z)
 end
 
 GLYPHS.coin = function(c, col, th, z)
@@ -182,11 +185,13 @@ GLYPHS.ranch = function(c, col, _th, z)
 end
 
 GLYPHS.fence = function(c, col, _th, z)
-        pill(c, col, 0.22, 0.5, 0.11, 0.66, z)
-        pill(c, col, 0.50, 0.5, 0.11, 0.66, z)
-        pill(c, col, 0.78, 0.5, 0.11, 0.66, z)
-        pill(c, col, 0.5, 0.36, 0.80, 0.10, z)
-        pill(c, col, 0.5, 0.64, 0.80, 0.10, z)
+        -- fence: tall posts with rails that stop SHORT of the edges — an
+        -- open pen, never the closed "#" hash shape
+        pill(c, col, 0.24, 0.52, 0.12, 0.62, z)
+        pill(c, col, 0.50, 0.52, 0.12, 0.62, z)
+        pill(c, col, 0.76, 0.52, 0.12, 0.62, z)
+        pill(c, col, 0.50, 0.38, 0.44, 0.11, z)
+        pill(c, col, 0.50, 0.62, 0.44, 0.11, z)
 end
 
 GLYPHS.treadmill = function(c, col, th, z)

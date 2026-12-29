@@ -419,7 +419,9 @@ local function buildWaveStack()
         })
         waveLabel.Size = UDim2.new(1, -2 * D.Space.M - 22 - 74, 1, 0)
         waveLabel.Position = UDim2.new(0, D.Space.M + 22, 0, 0)
-        waveLabel.TextXAlignment = Enum.TextXAlignment.Left
+        -- label hugs the countdown so the whole lockup reads centered and
+        -- symmetric inside the pill (no left-stuck text with dead right side)
+        waveLabel.TextXAlignment = Enum.TextXAlignment.Right
         -- the countdown reads as its own hero span: label states the fact,
         -- the mono number carries the urgency (idles quiet, warns loud)
         waveNumber = label({
@@ -1259,6 +1261,9 @@ local function runBootDismiss()
                 if veil.Parent ~= nil then
                         veil:Destroy()
                 end
+                -- restore the world-FX crosshair: it starts suppressed while
+                -- the boot veil owns the screen
+                updatePanelSuppression()
         end)
 end
 
@@ -1275,6 +1280,12 @@ local function dismissBootSplash()
                 -- veil for the remainder, then dismiss
                 task.delay(wait, runBootDismiss)
         end
+end
+
+-- Public: is the boot veil still up? (CrosshairFX starts suppressed behind
+-- it — the world reticle must not render over the brand lockup)
+function UIController.IsBootActive(): boolean
+        return bootGui ~= nil
 end
 
 local function buildBootSplash()
@@ -1296,44 +1307,46 @@ local function buildBootSplash()
                 ZIndex = 1,
                 Parent = bootGui,
         })
-        -- hairline frame: gives the veil an intentional composition
+        -- stacked brand lockup: mark above the wordmark (logo convention),
+        -- tagline below — a centered vertical stack, not a side-by-side strip
         local lockup = frame({
                 Name = "Lockup",
                 AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.46, 0),
-                Size = UDim2.new(0, 460, 0, 96),
+                Position = UDim2.new(0.5, 0, 0.44, 0),
+                Size = UDim2.new(0, 460, 0, 130),
                 BackgroundTransparency = 1,
                 ZIndex = 2,
                 Parent = root,
         })
         local wordmark = label({
                 Name = "Wordmark",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 14, 0.32, 0),
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.new(0.5, 0, 0, 46),
                 Size = UDim2.new(1, -28, 0, 54),
                 BackgroundTransparency = 1,
                 Text = "WAVE HUNT",
                 TextColor3 = D.Color.Accent,
+                TextXAlignment = Enum.TextXAlignment.Center,
                 ZIndex = 3,
                 Parent = lockup,
         })
         wordmark.Font = D.Font.Display
         UIComponents.ApplyFont(wordmark, "Display")
         wordmark.Font = D.Font.Display
-        -- wave mark left of the wordmark (brand lockup)
+        -- wave mark centered above the wordmark (brand lockup)
         Icons.Create("wave", {
                 Name = "BootMark",
                 Parent = lockup,
-                Position = UDim2.new(0, 0, 0.32, 0),
-                AnchorPoint = Vector2.new(0, 0.5),
-                Size = 30,
+                Position = UDim2.new(0.5, 0, 0, 0),
+                AnchorPoint = Vector2.new(0.5, 0),
+                Size = 44,
                 Color = D.Color.Accent,
                 ZIndex = 3,
         })
         local subtitle = label({
                 Name = "Subtitle",
-                AnchorPoint = Vector2.new(0.5, 0.5),
-                Position = UDim2.new(0.5, 0, 0.78, 0),
+                AnchorPoint = Vector2.new(0.5, 0),
+                Position = UDim2.new(0.5, 0, 0, 104),
                 Size = UDim2.new(1, -40, 0, 22),
                 BackgroundTransparency = 1,
                 Text = "Chargement du monde...",
@@ -1342,6 +1355,32 @@ local function buildBootSplash()
                 Parent = lockup,
         })
         UIComponents.ApplyFont(subtitle, "Body")
+        -- brand motif band: a row of faint wave crests along the bottom edge
+        -- (named BootMark so the dismiss pass fades them with the lockup)
+        for i = 1, 7 do
+                Icons.Create("wave", {
+                        Name = "BootMark",
+                        Parent = root,
+                        Position = UDim2.new(0.5, (i - 4) * 96, 1, -26),
+                        AnchorPoint = Vector2.new(0.5, 0.5),
+                        Size = 22,
+                        Color = D.Color.Accent,
+                        ZIndex = 2,
+                })
+        end
+        local version = label({
+                Name = "Version",
+                AnchorPoint = Vector2.new(1, 1),
+                Position = UDim2.new(1, -D.Space.L, 1, -54),
+                Size = UDim2.new(0, 150, 0, 14),
+                BackgroundTransparency = 1,
+                Text = "v1.1 · chasse · vagues · collection",
+                TextColor3 = D.Color.TextFaint,
+                TextXAlignment = Enum.TextXAlignment.Right,
+                ZIndex = 2,
+                Parent = root,
+        })
+        UIComponents.ApplyFont(version, "Micro")
         -- three pulsing dots under the subtitle
         for i = 1, 3 do
                 local dot = frame({
@@ -1355,7 +1394,7 @@ local function buildBootSplash()
                         ZIndex = 2,
                         Parent = root,
                 })
-                dot.Position = UDim2.new(0.5, (i - 2) * 26, 0.62, 0)
+                dot.Position = UDim2.new(0.5, (i - 2) * 26, 0.66, 0)
                 mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.Pill), Parent = dot })
                 task.spawn(function()
                         local offset = (i - 1) * 0.22
@@ -2549,7 +2588,7 @@ local function buildRanchPanel()
                 Name = "EquipBest",
                 AnchorPoint = Vector2.new(0, 1),
                 Position = UDim2.new(0, D.Space.L, 1, -D.Space.M),
-                Size = UDim2.new(0, 176, 0, 42),
+                Size = UDim2.new(0, 196, 0, 42),
                 Text = "EQUIP BEST",
                 Icon = "check",
                 IconSize = 13,
@@ -2653,13 +2692,105 @@ local function renderRanchPanel(_stats: { [string]: any }, ranchState: { [string
 
         local empty = #ranchState.Animals == 0
         if empty then
-                UIComponents.EmptyState({
-                        Icon = "paw",
-                        Title = "Enclos vide",
-                        Hint = "Capture des animaux sauvages et rapporte-les ici pour des revenus passifs.",
+                -- the empty state IS the product: a pen preview showing the
+                -- real slot capacity as outlined pens (affordance for what a
+                -- capture fills), not a generic icon + text placeholder.
+                -- fraction-based geometry so it fits ANY panel width
+                local perRow = math.min(math.max(slots, 1), 6)
+                local rows = math.max(1, math.ceil(slots / perRow))
+                local penSlotH = 58
+                local penH = 30 + rows * (penSlotH + 10) + 4
+                local pen = frame({
+                        Name = "EmptyPen",
+                        AnchorPoint = Vector2.new(0.5, 0),
+                        Position = UDim2.new(0.5, 0, 0, 4),
+                        Size = UDim2.new(1, -8, 0, penH),
+                        BackgroundColor3 = D.Color.Surface0,
+                        BackgroundTransparency = 0.35,
+                        BorderSizePixel = 0,
                         LayoutOrder = 1,
+                        ZIndex = 2,
                         Parent = ranchList,
                 })
+                mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = pen })
+                mk("UIStroke", {
+                        Name = "PenStroke",
+                        Color = THEME.FenceWood,
+                        Thickness = D.Stroke.Standard,
+                        Transparency = 0.45,
+                        Parent = pen,
+                })
+                -- capacity caption on the pen's top edge ("your slots" — the
+                -- numeric capacity already lives in the panel's info line)
+                local capacity = label({
+                        Name = "Capacity",
+                        Position = UDim2.new(0, D.Space.M, 0, 6),
+                        Size = UDim2.new(1, -2 * D.Space.M - 18, 0, 16),
+                        BackgroundTransparency = 1,
+                        Text = "TES EMPLACEMENTS",
+                        TextColor3 = D.Color.TextMuted,
+                        TextXAlignment = Enum.TextXAlignment.Left,
+                        ZIndex = 3,
+                        Parent = pen,
+                })
+                UIComponents.ApplyFont(capacity, "Micro")
+                Icons.Create("fence", {
+                        Name = "PenMark",
+                        Parent = pen,
+                        Position = UDim2.new(1, -D.Space.M, 0, 14),
+                        AnchorPoint = Vector2.new(1, 0.5),
+                        Size = 13,
+                        Color = THEME.FenceWood,
+                        ZIndex = 3,
+                })
+                -- the real slot grid: outlined pens with faint paw marks,
+                -- one per real capacity slot — exactly what a capture occupies
+                for i = 1, slots do
+                        local col = (i - 1) % perRow
+                        local row = math.floor((i - 1) / perRow)
+                        local slotOutline = frame({
+                                Name = "Slot" .. tostring(i),
+                                AnchorPoint = Vector2.new(0.5, 0),
+                                Position = UDim2.new((col + 0.5) / perRow, 0, 0, 30 + row * (penSlotH + 10)),
+                                Size = UDim2.new(1 / perRow, -10, 0, penSlotH),
+                                BackgroundColor3 = D.Color.Surface2,
+                                BackgroundTransparency = 0.55,
+                                BorderSizePixel = 0,
+                                ZIndex = 3,
+                                Parent = pen,
+                        })
+                        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = slotOutline })
+                        mk("UIStroke", {
+                                Color = D.Color.Surface4,
+                                Thickness = D.Stroke.Hairline,
+                                Transparency = 0.55,
+                                Parent = slotOutline,
+                        })
+                        Icons.Create("paw", {
+                                Name = "PawMark",
+                                Parent = slotOutline,
+                                Position = UDim2.new(0.5, 0, 0.5, 0),
+                                AnchorPoint = Vector2.new(0.5, 0.5),
+                                Size = 18,
+                                Color = D.Color.Surface4,
+                                ZIndex = 4,
+                        })
+                end
+                local hint = label({
+                        Name = "EmptyHint",
+                        AnchorPoint = Vector2.new(0.5, 0),
+                        Position = UDim2.new(0.5, 0, 0, penH + 12),
+                        Size = UDim2.new(1, -16, 0, 44),
+                        BackgroundTransparency = 1,
+                        Text = "Enclos vide — capture des animaux sauvages et rapporte-les ici pour des revenus passifs.",
+                        TextColor3 = D.Color.TextMuted,
+                        TextWrapped = true,
+                        LayoutOrder = 2,
+                        ZIndex = 2,
+                        Parent = ranchList,
+                })
+                UIComponents.ApplyFont(hint, "Body")
+                hint.TextYAlignment = Enum.TextYAlignment.Top
         end
         for index, animal in ipairs(ranchState.Animals) do
                 local rarity = tostring(animal.Rarity or "Commun")
