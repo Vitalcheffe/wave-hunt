@@ -343,6 +343,15 @@ check("cash ticker shows server cash", cashLabel ~= nil and tostring(cashLabel.T
 local incomeLabel = statusCluster:FindFirstChild("Income")
 check("income line rendered", incomeLabel ~= nil and tostring(incomeLabel.Text) == "+420 $/s", tostring(incomeLabel and incomeLabel.Text))
 
+-- zone plate (world anchor, bottom-right): derives the current zone from the
+-- real Range vs Config.Zones thresholds (250 range = zone 2, Savane)
+local zonePlate = hud:FindFirstChild("ZonePlate")
+check("zone plate built", zonePlate ~= nil)
+local zoneName = zonePlate and zonePlate:FindFirstChild("ZoneName")
+check("zone plate names the current zone", zoneName ~= nil and tostring(zoneName.Text):find("SAVANE") ~= nil, tostring(zoneName and zoneName.Text))
+local zoneIndex = zonePlate and zonePlate:FindFirstChild("ZoneIndex")
+check("zone plate carries the real index", zoneIndex ~= nil and tostring(zoneIndex.Text) == "Z2 / 6", tostring(zoneIndex and zoneIndex.Text))
+
 ----------------------------------------------------------------------
 -- SCENARIO C4 — wave warning + sweep escalation + vignette
 ----------------------------------------------------------------------

@@ -993,6 +993,139 @@ local carriedBanner: Frame
 local carriedLabel: TextLabel
 local carriedPulseStop: (() -> ())? = nil
 
+--------------------------------------------------------------------
+-- HUD — zone plate (bottom-right): the world anchor. The mid-screen needs
+-- a place-identity cue; the bottom-right corner is a free lane (weapon bar
+-- owns bottom-center, rebirth owns bottom-left, toasts stack over the
+-- weapon bar). Current zone derived from the real Range vs Config.Zones.
+--------------------------------------------------------------------
+
+local zonePlate: Frame
+local zonePlateLabel: TextLabel
+local zonePlateZone: TextLabel
+local zonePlateStroke: UIStroke
+local zonePlateMark: Frame
+local zonePlateZoneIndex = 0
+
+local function buildZonePlate()
+        zonePlate = frame({
+                Name = "ZonePlate",
+                AnchorPoint = Vector2.new(1, 1),
+                Position = UDim2.new(1, -D.Space.M, 1, -D.Space.M),
+                Size = UDim2.new(0, 170, 0, 48),
+                BackgroundColor3 = D.Color.Surface1,
+                BackgroundTransparency = 0.1,
+                BorderSizePixel = 0,
+                ZIndex = 2,
+                Parent = hudGui,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.L), Parent = zonePlate })
+        zonePlateStroke = mk("UIStroke", {
+                Name = "PlateStroke",
+                Color = D.Color.AccentDark,
+                Thickness = D.Stroke.Standard,
+                Transparency = D.Stroke.PanelTransparency,
+                Parent = zonePlate,
+        }) :: UIStroke
+        -- zone glyph chip (accent recolors per zone from real data)
+        local markChip = frame({
+                Name = "MarkChip",
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, D.Space.M, 0.5, 0),
+                Size = UDim2.new(0, 30, 0, 30),
+                BackgroundColor3 = D.Color.Surface0,
+                BackgroundTransparency = 0.35,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = zonePlate,
+        })
+        mk("UICorner", { CornerRadius = UDim.new(0, D.Radius.M), Parent = markChip })
+        zonePlateMark = Icons.Create("zone", {
+                Name = "ZoneGlyph",
+                Parent = markChip,
+                Position = UDim2.new(0.5, 0, 0.5, 0),
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Size = 15,
+                Color = D.Color.Accent,
+                ZIndex = 4,
+        }) :: Frame
+        zonePlateLabel = label({
+                Name = "ZoneName",
+                Position = UDim2.new(0, D.Space.M + 36, 0, 6),
+                Size = UDim2.new(1, -D.Space.M - 40, 0, 20),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = D.Color.Text,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 3,
+                Parent = zonePlate,
+        })
+        UIComponents.ApplyFont(zonePlateLabel, "Subhead")
+        zonePlateZone = label({
+                Name = "ZoneIndex",
+                Position = UDim2.new(0, D.Space.M + 36, 0, 27),
+                Size = UDim2.new(1, -D.Space.M - 40, 0, 14),
+                BackgroundTransparency = 1,
+                Text = "",
+                TextColor3 = D.Color.TextMuted,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                ZIndex = 3,
+                Parent = zonePlate,
+        })
+        UIComponents.ApplyFont(zonePlateZone, "Micro")
+        zonePlateZone.Font = D.Font.Mono
+end
+
+local function updateZonePlate(playerRange: number)
+        -- current zone = highest zone whose RangeRequired the player meets
+        -- (zone 1 by default; real Config data, no invention)
+        local current = Config.Zones[1]
+        local index = 1
+        for i, zone in ipairs(Config.Zones) do
+                local required = zone.RangeRequired
+                if type(required) == "number" and playerRange >= required then
+                        current = zone
+                        index = i
+                end
+        end
+        if zonePlateLabel == nil or current == nil then
+                return
+        end
+        local name = string.upper(tostring(current.Name or "ZONE"))
+        if zonePlateZoneIndex ~= index then
+                local changed = zonePlateZoneIndex ~= 0
+                zonePlateZoneIndex = index
+                zonePlateLabel.Text = name
+                zonePlateZone.Text = "Z" .. tostring(index) .. " / " .. tostring(Config.Game.ZoneCount)
+                local accent = current.Accent
+                if accent ~= nil then
+                        if zonePlateStroke ~= nil then
+                                zonePlateStroke.Color = accent
+                        end
+                        if zonePlateMark ~= nil then
+                                for _, child in ipairs(zonePlateMark:GetChildren()) do
+                                        if child:IsA("GuiObject") then
+                                                (child :: GuiObject).BackgroundColor3 = accent
+                                        end
+                                        if child:IsA("UIStroke") then
+                                                (child :: UIStroke).Color = accent
+                                        end
+                                end
+                        end
+                end
+                if changed and zonePlate.Parent ~= nil then
+                        -- zone transition: one restrained recognition pop
+                        Motion.Play(zonePlate, { Size = UDim2.new(0, 182, 0, 52) }, "Pop", "ZonePop")
+                        task.delay(D.Motion.Duration.Fast, function()
+                                if zonePlate.Parent ~= nil then
+                                        Motion.Play(zonePlate, { Size = UDim2.new(0, 170, 0, 48) }, "Tick", "ZonePop")
+                                end
+                        end)
+                end
+        end
+end
+
 local function buildRebirthBar()
         rebirthBar = frame({
                 Name = "RebirthBar",
@@ -3295,6 +3428,7 @@ local function applyStats(stats: { [string]: any })
         end
         local maxRange = Config.Zones[Config.Game.ZoneCount].RangeRequired
         Motion.Fill(rangeFill, math.clamp((stats.Range or 0) / maxRange, 0.02, 1), "RangeFill")
+        updateZonePlate(playerRange)
 
         setCarried(stats.Carried == true, stats.CarriedName)
 
@@ -3398,6 +3532,7 @@ function UIController.Init(services: { [string]: any })
         buildVignette()
         buildWeaponBar()
         buildRebirthBar()
+        buildZonePlate()
         buildCarriedBanner()
         buildAlerts()
         buildShopPanel()
